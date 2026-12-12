@@ -77,6 +77,18 @@ jobs:
           # A tiny file the app reads to see if there's an update, without using GitHub's rate-limited API
           echo "{\"build\": ${{ github.run_number }}}" > "$GITHUB_WORKSPACE/version.json"
 
+      # The Nebula Remote phone app. A separate step that's allowed to fail, so it can never hold up a TV app update.
+      - name: Build the Nebula Remote phone app
+        continue-on-error: true
+        env:
+          BUILD_REMOTE: '1'
+        run: |
+          cd "$PROJ"
+          if [ -d remote ]; then
+            ./gradlew --no-daemon :remote:assembleRelease
+            cp remote/build/outputs/apk/release/remote-release.apk "$GITHUB_WORKSPACE/NebulaRemote.apk"
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: NebulaTV-apk
@@ -84,6 +96,7 @@ jobs:
             NebulaTV.apk
             NebulaTVLite.apk
             NebulaTVPhone.apk
+            NebulaRemote.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -94,5 +107,6 @@ jobs:
             NebulaTV.apk
             NebulaTVLite.apk
             NebulaTVPhone.apk
+            NebulaRemote.apk
             version.json
           make_latest: true
