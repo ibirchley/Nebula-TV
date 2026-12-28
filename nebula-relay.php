@@ -262,9 +262,24 @@ if (is_array($alexa) && isset($alexa['request']['type'])) {
             $c = preg_replace('/^((put|stick|bung|switch|turn|change|flick|tune|go|over|to|on|watch|play)\s+)+/i', '', $c);
             $c = preg_replace('/(\s+(on|please|for me))+$/i', '', $c);
             if ($c === '') $say('Which channel?', false);
+            // v312: "put cats on YouTube" / "play YouTube cats": the top result plays in Nebula YouTube
+            if (preg_match('/^(.+?)\s+(on|from)\s+you\s?tube$/i', $c, $ym) || preg_match('/^you\s?tube\s+(.+)$/i', $c, $ym)) {
+                $what = trim($ym[1]);
+                add_cmd($q, 'youtube', $what, $tv, $now);
+                $say('Playing ' . $what . ' on YouTube' . $where($tv) . '.' . $nobodyFor($tv));
+            }
             add_cmd($q, 'channel', $c, $tv, $now);
             $found = ch_find($snaps, $c, $tv); if ($found) $card = $cardFor($found, 'Putting it on');
             $say('Putting ' . $c . ' on' . $where($tv) . '.' . $nobodyFor($tv));
+        // v312: needs a YouTubeIntent in the skill, with a {query} slot of type AMAZON.SearchQuery ("play {query} on youtube")
+        case 'YouTubeIntent': {
+            list($what, $room) = split_room($q, $slot('query'));
+            if ($room !== '') $tv = $room;
+            $what = trim(preg_replace('/(\s+(on|from)\s+you\s?tube)$/i', '', $what));
+            if ($what === '') $say('What should I find on YouTube?', false);
+            add_cmd($q, 'youtube', $what, $tv, $now);
+            $say('Playing ' . $what . ' on YouTube' . $where($tv) . '.' . $nobodyFor($tv));
+        }
         case 'PauseIntent': add_cmd($q, 'pause', '', $tv, $now); $say('OK.' . $nobodyFor($tv));
         case 'StopTvIntent': add_cmd($q, 'stop', '', $tv, $now); $say('Stopping' . $where($tv) . '.' . $nobodyFor($tv));
         case 'NextIntent': add_cmd($q, 'up', '', $tv, $now); $say('Next channel.' . $nobodyFor($tv));
