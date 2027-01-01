@@ -179,6 +179,18 @@ async function runCheck() {
   writeJSON(F.dead, keep(C.st));
   if (dead) { rebuildSoon(); }
 }
+// Every 45 minutes: try the broken versions again, best picture first, and switch back as soon as one works
+async function runRecheck() {
+  if (!lineup || C.st.running || cfg.check === false) return;
+  const byKey = new Map(items.map(c => [c.key, c])), dead = C.st.dead || {}, want = [];
+  for (const c of lineup.list) for (const k of lineup.alts[c.num] || [c.key]) if (dead[k] && byKey.has(k)) want.push(byKey.get(k));
+  if (!want.length) return;
+  want.sort((a, b) => sky.quality(b, cfg.quality || 'hd', false) - sky.quality(a, cfg.quality || 'hd', false));
+  const back = await C.recheck({ items: want, url: streamUrl,
+    account: async () => { const j = await getJSON(''); const u = (j && j.user_info) || {}; return { max: +u.max_connections || 0, active: +u.active_cons || 0 }; } });
+  if (back.length) { writeJSON(F.dead, Object.assign(readJSON(F.dead, {}), { dead: C.st.dead })); rebuildSoon(); }
+}
+setInterval(() => { if (!state.busy) runRecheck().catch(e => log('recheck', e.message)); }, 45 * 60e3);
 // Every night at about 4 am (Home Assistant's time zone)
 setInterval(() => { if (cfg.check !== false && lineup && !C.st.running && !state.busy && new Date().getHours() === (+cfg.checkHour || 4) && Date.now() - (C.st.t || 0) > 20 * 3600e3) runCheck(); }, 10 * 60e3);
 const pushCtx = () => ({ lineup, makeM3U, logoFile: h => path.join(DATA, 'logos', h), epgOut: F.epgOut, org: vod.cats.length ? vodOut() : null });
@@ -275,6 +287,8 @@ function buildLineup() {
   // Playlist order: your group order first, then by number inside each group
   const gi = g => { const i = groups.order.indexOf(g); return i < 0 ? 1e6 : i; };
   r.lineup.sort((a, b) => gi(a.group) - gi(b.group) || a.num - b.num);
+  { const byKey = new Map(items.map(c => [c.key, c])), dead = C.st.dead || {}; ALTS = {};
+    for (const c of r.lineup) { const ks = (r.alts.get(c.num) || []).filter(k => k !== c.key && !dead[k]); if (ks.length) ALTS[c.num] = ks.map(k => byKey.get(k)).filter(Boolean); } }
   const m3u = makeM3U(r.lineup);
   lineup = {
     list: r.lineup,
@@ -290,6 +304,7 @@ function buildLineup() {
 
 function streamUrl(c) { return `${base()}/live/${encodeURIComponent(cfg.user)}/${encodeURIComponent(cfg.pass)}/${c.key}.${cfg.ext === 'm3u8' ? 'm3u8' : 'ts'}`; }
 
+let ALTS = {};   // number -> spare versions, for Nebula's Versions button
 function makeM3U(list, epgUrl, baseUrl) {
   const lines = [`#EXTM3U${epgUrl ? ` url-tvg="${epgUrl}" x-tvg-url="${epgUrl}"` : ''}`];
   for (const c of list) {
@@ -297,6 +312,14 @@ function makeM3U(list, epgUrl, baseUrl) {
     const a = s => String(s || '').replace(/["\r\n]/g, ' ').trim();   // playlist attributes are plain text, not XML
     lines.push(`#EXTINF:-1 tvg-id="${a(c.epg)}" tvg-chno="${c.num}" tvg-name="${a(c.name)}" tvg-logo="${a(c.logoH && baseUrl ? `${baseUrl}/logo/${c.logoH}.png` : c.logo)}" group-title="${a(c.group)}",${a(c.name)}`);
     lines.push(streamUrl(c));
+  }
+  for (const c of list) {
+    if (c.dead && cfg.hideDead) continue;
+    for (const v of (ALTS[c.num] || []).slice(0, 4)) {
+      const a = s => String(s || '').replace(/["\r\n]/g, ' ').trim();
+      lines.push(`#EXTINF:-1 tvg-id="${a(c.epg)}" tvg-chno="${c.num}" nebula-alt="${c.num}" tvg-name="${a(v.name)}" tvg-logo="${a(c.logoH && baseUrl ? `${baseUrl}/logo/${c.logoH}.png` : c.logo)}" group-title="Other versions",${a(v.name)}`);
+      lines.push(streamUrl(v));
+    }
   }
   return lines.join('\n') + '\n';
 }
@@ -639,6 +662,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/check' && req.method === 'POST') {
       const b = await body(req);
       if (b.stop) { C.st.stop = true; return json(res, { ok: true }); }
+      if (b.recheck) { runRecheck().catch(() => { }); return json(res, { ok: true }); }
       if (C.st.running) return json(res, { ok: false, msg: 'A check is already running' });
       if (!lineup) return json(res, { ok: false, msg: 'No list yet' });
       runCheck(); return json(res, { ok: true });

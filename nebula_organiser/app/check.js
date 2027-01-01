@@ -60,5 +60,21 @@ module.exports = function ({ log }) {
     log('check:', st.msg);
     return dead;
   }
-  return { run, probe, st };
+  /** Try the broken versions again (best ones first); returns the keys that work now */
+  async function recheck({ items, url, account }) {
+    if (st.running || !items.length) return [];
+    st.running = true; st.msg = 'Re-checking broken channels'; const back = [];
+    try {
+      for (const it of items.slice(0, 40)) {
+        if (st.stop) break;
+        let a = null; try { a = await account(); } catch { }
+        if (a && a.max && a.active >= a.max) break;   // someone's watching: try next time
+        if (await probe(url(it))) { back.push(it.key); delete st.dead[it.key]; }
+        await sleep(500);
+      }
+    } finally { st.running = false; st.msg = back.length ? `${back.length} channel${back.length === 1 ? '' : 's'} working again` : st.msg; }
+    if (back.length) log('recheck: working again', back.length);
+    return back;
+  }
+  return { run, recheck, probe, st };
 };

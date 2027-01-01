@@ -41,4 +41,8 @@ The **Films** tab lists your provider's film and series categories. Tick the one
 
 Every night at about 4 am (and whenever you tap **Tidy up → Check now**) Home Assistant tries each channel, one at a time, pausing while anyone is watching. A channel that doesn't play is swapped for a version from your provider that does. Turn on *Leave out channels with no working version* to drop the rest from the TVs. If Home Assistant can't play any channels at all (some broadband providers block IPTV servers without a VPN) it changes nothing and says so.
 
-Nebula TV build 297 and later start with their own channel check, logo finder and free-guide filler switched off, since the organiser does those; they can still be turned on in Nebula's settings for a playlist added directly.
+When a channel's best version stops working, the TVs get the best working spare straight away. Every 45 minutes the broken versions are tried again (best picture first), and the better one goes back to the TVs as soon as it plays.
+
+Spare versions of each channel are sent too, so Nebula's **Versions** button (V while watching) lets you switch on the TV.
+
+Nebula (build 298 and later) leaves the channel check, logos and free guides to the organiser when an organiser playlist is in use. With playlists loaded straight into Nebula, it does them itself as before.
