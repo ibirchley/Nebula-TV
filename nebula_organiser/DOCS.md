@@ -28,3 +28,7 @@ Your provider login stays inside this add-on. The TV links carry a private key; 
 - The guide sent to the TVs only has your channels, from now up to the number of days you choose (7 by default), so it's small and quick to load.
 - Better logos come from tv-logos and iptv-org. They're downloaded once, shrunk to TV size and served from Home Assistant. Tap ⋯ on a channel to pick a different logo.
 - Nebula TV (build 294 or later) doesn't fetch guides or logos itself for a playlist added with the Nebula Organiser code.
+
+## A TV with a VPN on it
+
+If a TV can't reach Home Assistant (for example Surfshark routes Nebula through the VPN), add it under **Setup → Send to TVs** with its address and Nebula's control key. Home Assistant then sends the list, guide and logos to Nebula, and Nebula adds the playlist by itself. It's sent again whenever something changes. Needs Nebula TV build 295 or later, opened at least once since the TV started.

@@ -295,6 +295,11 @@ function renderSet(m){
   m.innerHTML=`<div class="card"><h2>Add a TV</h2><div class="hint">In Nebula: Settings → Playlists → Add playlist → <b>Nebula Organiser</b>, then type the address and this code.</div>
     <div class="code">${esc((S.pair&&S.pair.code||'').replace(/(\d{3})(\d{3})/,'$1 $2'))}</div><div class="hint" style="text-align:center">Address: <b>${esc(location.hostname)}</b> at home, or your Tailscale address (100.…) away. The code changes every 15 minutes.</div>
     <button class="btn ghost" id="x_code" style="width:100%">New code</button></div>
+  <div class="card"><h2>Send to TVs</h2><div class="hint">For a TV that can't reach Home Assistant (for example with a VPN like Surfshark on it). Home Assistant sends the list, guide and logos to Nebula, and Nebula adds the playlist by itself. It's sent again whenever something changes.</div>
+    ${(S.tvs||[]).map(t=>`<div class="item"><div class="nm"><b>${esc(t.name)} · ${esc(t.ip)}</b><small class="${t.status?(t.status.ok?'ok':'err'):''}">${t.status?(t.status.busy?'Sending…':esc(t.status.msg)+' · '+ago(t.status.at)):'Not sent yet'}</small></div><button class="btn sm" data-tvs="${t.id}">Send now</button><button class="btn sm ghost" data-tvx="${t.id}">✕</button></div>`).join('')}
+    <div class="row2" style="margin-top:8px"><label class="f">TV name<input id="tv_n" placeholder="Living room"></label><label class="f">TV address<input id="tv_ip" inputmode="decimal" placeholder="192.168.1.33"></label></div>
+    <label class="f">Nebula's control key <small>(the ck= part of the control address in Nebula's settings)</small><input id="tv_k" autocomplete="off" autocapitalize="off"></label>
+    <button class="btn" id="tv_add" style="width:100%">Add TV and send</button></div>
   <div class="card"><h2>Countries</h2><div class="hint">Sky stops at 999, so other countries sit above it and never clash.</div>${countriesHtml()}<button class="btn" id="x_cs" style="width:100%;margin-top:10px">Save countries</button></div>
   <div class="card"><h2>Guide and logos</h2><div class="hint">Done here on Home Assistant, so the TVs only load a small guide and small logos.</div>
     <label class="sw"><input type="checkbox" id="x_eg" ${S.extGuide?'checked':''}> Fill in missing listings from free guides (epgshare01)</label>
@@ -313,6 +318,9 @@ function renderSet(m){
   <div class="card"><h2>Links</h2><div class="hint">Only needed if you add a playlist by hand.</div><div class="link">${esc(home)}/playlist.m3u</div><div class="link">${esc(home)}/epg.xml</div><button class="btn red" id="x_key" style="width:100%">Make a new private key</button></div>
   <button class="btn ghost" id="x_wiz" style="width:100%;margin-bottom:14px">Run the setup wizard again</button>`;
   $('#x_gs').onclick=async()=>{await api('api/config',{extGuide:$('#x_eg').checked,usLocal:$('#x_ul').checked,logos:$('#x_lg').checked,logoExtra:$('#x_lx').checked,guideDays:+$('#x_gd').value,extraGuides:$('#x_xg').value.split(/\s+/).filter(Boolean)});const r=await api('api/extras',{});toast(r.ok?'Saved: updating the guide and logos':'Saved');busyWas=true;loadState()};
+  $('#tv_add').onclick=async()=>{const b=$('#tv_add');b.disabled=true;b.textContent='Sending…';const r=await api('api/tvs',{add:{name:$('#tv_n').value,ip:$('#tv_ip').value,key:$('#tv_k').value}});b.disabled=false;b.textContent='Add TV and send';toast(r.msg||(r.ok?'Sent':'Didn\u2019t work'));await loadState();render()};
+  $$('[data-tvs]',m).forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent='Sending…';const r=await api('api/tvs',{send:b.dataset.tvs});toast(r.msg||'');await loadState();render()});
+  $$('[data-tvx]',m).forEach(b=>b.onclick=async()=>{if(!confirm('Stop sending to this TV?'))return;await api('api/tvs',{remove:b.dataset.tvx});await loadState();render()});
   $('#x_code').onclick=async()=>{await api('api/config',{newCode:true});await loadState();render()};
   $('#x_cs').onclick=async()=>{const o=readCountries(m),e=checkCountries(o);if(e)return toast(e);await api('api/config',{countries:o});toast('Saved, rebuilding');refreshSoon(800)};
   const creds=()=>({server:$('#x_sv').value.trim(),user:$('#x_us').value.trim(),pass:$('#x_pw').value});

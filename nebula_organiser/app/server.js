@@ -123,6 +123,10 @@ const attr = (s, a) => { const m = s.match(new RegExp(`\\s${a}="([^"]*)"`)); ret
 const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
 const xesc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const X = require('./extras')({ CACHE, DATA, log, walkXml, attr, unesc });
+const P = require('./push')({ CACHE, DATA, log });
+const pushCtx = () => ({ lineup, makeM3U, logoFile: h => path.join(DATA, 'logos', h), epgOut: F.epgOut });
+const pushAll = ms => { if ((cfg.tvs || []).length && lineup) P.soon(cfg.tvs, pushCtx, ms); };
+setInterval(() => { for (const tv of cfg.tvs || []) { const st = P.status[tv.id]; if (tv.on !== false && lineup && (!st || (!st.ok && !st.busy))) P.send(tv, pushCtx(), false); } }, 20 * 60e3);
 const allGuide = () => Object.assign({}, X.channels(), guide);
 // Keep programmes from a little before now up to the chosen number of days ahead
 const xt = v => { const m = String(v || '').match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)?\s*([+-]\d{4})?/); if (!m) return NaN;
@@ -256,6 +260,7 @@ async function writeGuide() {
   await new Promise(r => out.end(r));
   fs.renameSync(F.epgOut + '.tmp', F.epgOut);
   log('guide programmes', n);
+  pushAll();
 }
 
 // Free guides for channels the provider has no listings for, then logos
@@ -406,6 +411,7 @@ function publicState() {
     token: cfg.token, lastRefresh: cfg.lastRefresh, busy: state.busy, step: state.step, error: state.error,
     counts: lineup ? { list: lineup.list.length, spare: lineup.spare.length, noGuide: lineup.list.filter(c => !c.guideOk).length, guide: Object.keys(guide).length, all: items.length } : null,
     extGuide: cfg.extGuide !== false, usLocal: cfg.usLocal !== false, logos: cfg.logos !== false, logoExtra: cfg.logoExtra !== false, guideDays: +cfg.guideDays || 7, extraGuides: cfg.extraGuides || [],
+    tvs: (cfg.tvs || []).map(t => ({ id: t.id, name: t.name, ip: t.ip, on: t.on !== false, status: P.status[t.id] || null })),
     guides: X.guideStatus(), logoInfo: X.logoStatus(lineup && lineup.list),
     version: lineup && lineup.version, regions: sky.UK_REGIONS, setupDone: !!cfg.setupDone || (!!cfg.server && !!lineup && !!cfg.lastRefresh),
     pair: { code: pairCode().code, until: pair.until },
@@ -565,6 +571,22 @@ const server = http.createServer(async (req, res) => {
       state.busy = true;
       (async () => { try { await extrasStep(true, b.what); await writeGuide(); } catch (e) { state.error = String(e.message || e); } finally { state.busy = false; state.step = ''; } })();
       return json(res, { ok: true });
+    }
+    if (p === '/api/tvs' && req.method === 'POST') {   // TVs the list is sent to
+      const b = await body(req); cfg.tvs = cfg.tvs || [];
+      if (b.add) {
+        const ip = String(b.add.ip || '').trim(), key = String(b.add.key || '').trim();
+        if (!/^(\d{1,3}\.){3}\d{1,3}$|^[a-z0-9.-]+$/i.test(ip) || !key) return json(res, { ok: false, msg: 'Type the TV\u2019s address and Nebula\u2019s control key' });
+        const tv = { id: crypto.randomBytes(4).toString('hex'), name: String(b.add.name || 'TV').trim().slice(0, 40) || 'TV', ip, port: 8660, key, on: true };
+        cfg.tvs.push(tv); writeJSON(F.cfg, cfg);
+        if (lineup) { const st = await P.send(tv, pushCtx(), true);
+          if (!st.ok && /key/.test(st.msg)) { cfg.tvs = cfg.tvs.filter(t => t.id !== tv.id); writeJSON(F.cfg, cfg); delete P.status[tv.id]; return json(res, { ok: false, msg: st.msg + '. Check the key and try again.' }); }
+          return json(res, { ok: st.ok, msg: st.ok ? st.msg : st.msg + ' It\u2019s saved and will be sent when the TV can be reached.' }); }
+        return json(res, { ok: true, msg: 'Saved: it will be sent once your list is ready' });
+      }
+      if (b.remove) { cfg.tvs = cfg.tvs.filter(t => t.id !== b.remove); writeJSON(F.cfg, cfg); return json(res, { ok: true }); }
+      if (b.send) { const tv = cfg.tvs.find(t => t.id === b.send); if (!tv || !lineup) return json(res, { ok: false, msg: 'Nothing to send yet' }); const st = await P.send(tv, pushCtx(), true); return json(res, { ok: st.ok, msg: st.msg }); }
+      return json(res, { ok: false }, 400);
     }
     if (p === '/api/logos') {
       const c = lineup && lineup.list.find(x => x.key === u.searchParams.get('key'));
