@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nebula Organiser</title>
+<style>
+:root{--bg:#08141F;--card:#0F2030;--line:#1E3447;--text:#E6F0F5;--muted:#8FA8B8;--teal:#3DDCC4;--red:#FF6B6B;--amber:#F5B942}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:rgba(8,20,31,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:12px 16px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:19px;margin:0;font-weight:800;letter-spacing:.2px}
+h1 span{color:var(--teal)}
+.status{color:var(--muted);font-size:13px;flex:1;min-width:160px}
+.status.err{color:var(--red)}
+.tabs{display:flex;gap:6px;margin-top:10px;overflow-x:auto}
+.tab{background:none;border:1px solid var(--line);color:var(--muted);padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap;font:inherit}
+.tab.on{background:var(--teal);border-color:var(--teal);color:#04201B;font-weight:700}
+main{padding:14px 16px 80px;max-width:1100px;margin:0 auto}
+button.btn{background:var(--teal);color:#04201B;border:0;border-radius:10px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer}
+button.ghost{background:none;border:1px solid var(--line);color:var(--text)}
+button.danger{background:none;border:1px solid var(--red);color:var(--red)}
+button:disabled{opacity:.5}
+input,select{background:#0B1A27;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 11px;font:inherit;width:100%}
+input:focus,select:focus{outline:2px solid var(--teal);outline-offset:-1px}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.bar input{flex:1;min-width:180px}
+.chk{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:14px;white-space:nowrap}
+.chk input{width:auto}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px;color:var(--muted)}
+.stat b{display:block;color:var(--text);font-size:18px}
+.row{display:grid;grid-template-columns:54px 40px 1fr auto;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:hover{background:#0F2233}
+.num{font-weight:800;color:var(--teal);font-variant-numeric:tabular-nums}
+.logo{width:40px;height:28px;object-fit:contain;background:#0B1A27;border-radius:6px}
+.nm{min-width:0}
+.nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm small{color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:12px;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.g-ok{background:rgba(61,220,196,.14);color:var(--teal)}
+.g-auto{background:rgba(245,185,66,.14);color:var(--amber)}
+.g-no{background:rgba(255,107,107,.14);color:var(--red)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label{display:block;font-size:13px;color:var(--muted)}
+label input,label select{margin-top:4px}
+.link{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:#0B1A27;border:1px solid var(--line);border-radius:10px;padding:9px;word-break:break-all;margin:6px 0}
+.hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+.empty{color:var(--muted);text-align:center;padding:40px 10px}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;width:min(560px,94vw);padding:0}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.dh{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.dh img{width:48px;height:32px;object-fit:contain}
+.db{padding:14px 16px;display:grid;gap:12px;max-height:70vh;overflow:auto}
+.df{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.pick{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.pick div{padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px}
+.pick div:hover{background:#13293B}
+.pick small{color:var(--muted)}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--teal);color:#04201B;padding:10px 18px;border-radius:999px;font-weight:700;opacity:0;transition:.25s;pointer-events:none}
+.toast.on{opacity:1}
+@media(max-width:560px){.row{grid-template-columns:44px 34px 1fr}.row .chip{grid-column:3;justify-self:start}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Nebula <span>Organiser</span></h1>
+    <div class="status" id="status">Loading…</div>
+    <button class="btn" id="refresh">Refresh now</button>
+  </div>
+  <div class="tabs">
+    <button class="tab on" data-t="list">Channel list</button>
+    <button class="tab" data-t="spare">Not in the list</button>
+    <button class="tab" data-t="set">Settings &amp; TV links</button>
+  </div>
+</header>
+<main id="main"></main>
+<dialog id="dlg"></dialog>
+<div class="toast" id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
+let S={},L={list:[],spare:[]},tab='list',q='',noGuide=false,sq='';
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1800)}
+function ago(t){if(!t)return 'never';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'}
+async function loadState(){S=await api('api/state');const st=$('#status');
+  st.className='status'+(S.error?' err':'');
+  st.textContent=S.busy?(S.step||'Working')+'…':S.error?S.error:S.counts?`${S.counts.list} channels in your list · updated ${ago(S.lastRefresh)}`:'Add your provider in Settings to start';
+  $('#refresh').disabled=S.busy}
+async function loadList(){L=await api('api/lineup')}
+async function tick(){const was=S.busy;await loadState();if(was&&!S.busy){await loadList();render()}}
+setInterval(tick,3000);
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));render()});
+$('#refresh').onclick=async()=>{await api('api/refresh',{});toast('Refreshing from your provider');tick()};
+
+function render(){const m=$('#main');
+  if(tab==='list'){
+    const c=S.counts;
+    const rows=L.list.filter(x=>(!noGuide||!x.guideOk)&&(!q||(x.name+' '+x.rawName+' '+x.num+' '+x.group).toLowerCase().includes(q)));
+    m.innerHTML=`${c?`<div class="stats"><div class="stat"><b>${c.list}</b>in your list</div><div class="stat"><b>${c.list-c.noGuide}</b>with a guide</div><div class="stat"><b>${c.noGuide}</b>no guide</div><div class="stat"><b>${c.spare}</b>not in the list</div></div>`:''}
+    <div class="bar"><input id="q" placeholder="Search by name, number or group" value="${esc(q)}"><label class="chk"><input type="checkbox" id="ng" ${noGuide?'checked':''}> Only ones with no guide</label></div>
+    <div>${rows.length?rows.map(x=>`<div class="row" data-k="${esc(x.key)}"><div class="num">${x.num}</div><img class="logo" loading="lazy" src="${esc(x.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b>${esc(x.name)}${x.manual?' ✎':''}</b><small>${esc(x.group)} · ${esc(x.rawName)}</small></div>${x.guideOk?(x.guideAuto?'<span class="chip g-auto">Guide matched</span>':'<span class="chip g-ok">Guide</span>'):'<span class="chip g-no">No guide</span>'}</div>`).join(''):`<div class="empty">${S.counts?'Nothing matches':'No channels yet. Add your provider in Settings &amp; TV links.'}</div>`}</div>`;
+    const qi=$('#q');qi.oninput=()=>{q=qi.value.toLowerCase();const p=qi.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
+    $('#ng').onchange=e=>{noGuide=e.target.checked;render()};
+    m.querySelectorAll('.row').forEach(r=>r.onclick=()=>edit(L.list.find(x=>x.key===r.dataset.k)));
+  }
+  else if(tab==='spare'){
+    const rows=L.spare.filter(x=>!sq||(x.name+' '+x.group).toLowerCase().includes(sq)).slice(0,300);
+    m.innerHTML=`<p class="hint" style="margin:0 0 12px">Channels from your provider that aren't on the Sky list. Give one a number to add it.</p>
+    <div class="bar"><input id="sq" placeholder="Search ${L.spare.length} channels" value="${esc(sq)}"></div>
+    <div>${rows.map(x=>`<div class="row" data-k="${esc(x.key)}"><div class="num">–</div><img class="logo" loading="lazy" src="${esc(x.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b>${esc(x.name)}</b><small>${esc(x.group)}</small></div>${x.hidden?'<span class="chip g-no">Hidden</span>':'<span class="chip g-auto">Add</span>'}</div>`).join('')||'<div class="empty">Nothing here</div>'}</div>`;
+    const si=$('#sq');si.oninput=()=>{sq=si.value.toLowerCase();const p=si.selectionStart;render();const n=$('#sq');n.focus();n.setSelectionRange(p,p)};
+    m.querySelectorAll('.row').forEach(r=>r.onclick=()=>addSpare(L.spare.find(x=>x.key===r.dataset.k)));
+  }
+  else{
+    const home=`http://${location.hostname}:8799/list/${S.token}`;
+    m.innerHTML=`<div class="card"><h2>Your IPTV provider</h2><div class="grid">
+      <label>Server address<input id="c_server" placeholder="http://example.com:8080" value="${esc(S.server)}"></label>
+      <label>Username<input id="c_user" value="${esc(S.user)}"></label>
+      <label>Password<input id="c_pass" type="password" placeholder="${S.hasPass?'Saved (leave blank to keep)':''}"></label></div>
+      <div class="grid" style="margin-top:12px">
+      <label>Your region (for BBC One / ITV)<select id="c_region">${(S.regions||[]).map(r=>`<option value="${r[0]}" ${r[0]===S.region?'selected':''}>${esc(r[1])}</option>`).join('')}</select></label>
+      <label>Picture quality to prefer<select id="c_quality"><option value="hd" ${S.quality==='hd'?'selected':''}>HD</option><option value="uhd" ${S.quality==='uhd'?'selected':''}>4K where there is one</option><option value="sd" ${S.quality==='sd'?'selected':''}>SD (saves data)</option></select></label>
+      <label>Stream type<select id="c_ext"><option value="ts" ${S.ext!=='m3u8'?'selected':''}>TS (usual)</option><option value="m3u8" ${S.ext==='m3u8'?'selected':''}>HLS (m3u8)</option></select></label>
+      <label>Refresh every<select id="c_hours">${[6,12,24].map(h=>`<option value="${h}" ${+S.refreshHours===h?'selected':''}>${h} hours</option>`).join('')}</select></label></div>
+      <div class="bar" style="margin:14px 0 0"><button class="btn" id="save">Save and refresh</button></div></div>
+    <div class="card"><h2>Links for Nebula TV</h2>
+      <p class="hint">In Nebula: Settings → Playlists → add an M3U playlist with this address. The guide comes with it.</p>
+      <b style="font-size:13px">At home</b><div class="link">${esc(home)}/playlist.m3u</div>
+      <b style="font-size:13px">Away from home (Tailscale)</b><div class="link">http://YOUR-TAILSCALE-IP:8799/list/${esc(S.token)}/playlist.m3u</div>
+      <p class="hint">Your Tailscale address for Home Assistant is in the Tailscale add-on or app (starts 100.). The key in these links keeps the list private: if one gets shared, make a new key.</p>
+      <div class="bar" style="margin-top:10px"><button class="danger" id="newkey">Make a new key</button></div></div>`;
+    $('#save').onclick=async()=>{await api('api/config',{server:$('#c_server').value,user:$('#c_user').value,pass:$('#c_pass').value,region:$('#c_region').value,quality:$('#c_quality').value,ext:$('#c_ext').value,refreshHours:$('#c_hours').value,refresh:true});toast('Saved, refreshing');tick()};
+    $('#newkey').onclick=async()=>{if(!confirm('Make a new key? Every TV will need the new link.'))return;await api('api/config',{newToken:true});await loadState();render();toast('New key made')};
+  }
+}
+
+function dlgOpen(html){const d=$('#dlg');d.innerHTML=html;d.showModal();return d}
+function edit(c){
+  const d=dlgOpen(`<div class="dh"><img src="${esc(c.logo)}" onerror="this.style.display='none'"><div><b>${esc(c.name)}</b><div class="hint" style="margin:0">From your provider: ${esc(c.rawName)}</div></div></div>
+  <div class="db">
+    <div class="grid"><label>Number<input id="e_num" inputmode="numeric" value="${c.num}"></label><label>Name<input id="e_name" value="${esc(c.name)}"></label></div>
+    <label>Group<input id="e_group" value="${esc(c.group)}"></label>
+    <div><label>TV guide</label><div class="hint" style="margin:2px 0 6px">${c.guideOk?`Using: <b>${esc(c.guideName||c.epg)}</b>${c.guideAuto?' (matched by name)':''}`:'No guide for this channel yet'}</div>
+      <input id="e_gq" placeholder="Search the guide, e.g. ${esc(c.skyName||c.name)}"><div class="pick" id="e_gl"></div></div>
+    ${c.alts>1?`<div><label>Other versions of this channel (${c.alts})</label><div class="pick" id="e_alts"><div class="hint" style="padding:8px">Loading…</div></div></div>`:''}
+  </div>
+  <div class="df"><button class="danger" id="e_hide">Remove from list</button><button class="ghost" id="e_reset">Undo my changes</button><button class="ghost" id="e_close">Cancel</button><button class="btn" id="e_save">Save</button></div>`);
+  let epg;
+  const gq=d.querySelector('#e_gq'),gl=d.querySelector('#e_gl');
+  const search=async()=>{const r=await api('api/guide?q='+encodeURIComponent(gq.value||c.skyName||c.name));gl.innerHTML=r.map(g=>`<div data-id="${esc(g.id)}">${esc(g.name)} <small>${esc(g.id)}</small></div>`).join('')||'<div class="hint" style="padding:8px">No guide channels found</div>';gl.querySelectorAll('[data-id]').forEach(x=>x.onclick=()=>{epg=x.dataset.id;gl.querySelectorAll('div').forEach(y=>y.style.background='');x.style.background='#1B3B4F'})};
+  let t;gq.oninput=()=>{clearTimeout(t);t=setTimeout(search,250)};search();
+  if(c.alts>1)api('api/alts?num='+c.num).then(r=>{const el=d.querySelector('#e_alts');el.innerHTML=r.map(a=>`<div data-k="${esc(a.key)}">${a.key===c.key?'✓ ':''}${esc(a.name)} <small>${esc(a.group)}</small></div>`).join('');
+    el.querySelectorAll('[data-k]').forEach(x=>x.onclick=async()=>{if(x.dataset.k===c.key)return;await api('api/edit',{key:x.dataset.k,num:c.num});await api('api/edit',{key:c.key,num:''});d.close();toast('Switched version');setTimeout(()=>loadList().then(render),2500)})});
+  d.querySelector('#e_close').onclick=()=>d.close();
+  d.querySelector('#e_save').onclick=async()=>{const b={key:c.key};const n=+d.querySelector('#e_num').value;if(n&&n!==c.num)b.num=n;
+    const nm=d.querySelector('#e_name').value.trim();if(nm!==c.name)b.name=nm===c.skyName?'':nm;
+    const gr=d.querySelector('#e_group').value.trim();if(gr!==c.group)b.group=gr;if(epg)b.epg=epg;
+    await api('api/edit',b);d.close();toast('Saved');setTimeout(()=>loadList().then(render),2500)};
+  d.querySelector('#e_hide').onclick=async()=>{await api('api/edit',{key:c.key,hidden:true});d.close();toast('Removed from the list');setTimeout(()=>loadList().then(render),2500)};
+  d.querySelector('#e_reset').onclick=async()=>{await api('api/edit',{key:c.key,reset:true});d.close();toast('Back to the Sky list');setTimeout(()=>loadList().then(render),2500)};
+}
+function addSpare(c){
+  const d=dlgOpen(`<div class="dh"><img src="${esc(c.logo)}" onerror="this.style.display='none'"><b>${esc(c.name)}</b></div>
+  <div class="db"><label>Give it a number<input id="a_num" inputmode="numeric" placeholder="e.g. 850"></label><label>Name (optional)<input id="a_name" value="${esc(c.name)}"></label><label>Group (optional)<input id="a_group" value="${esc(c.group)}"></label></div>
+  <div class="df">${c.hidden?'<button class="ghost" id="a_show">Let it match again</button>':''}<button class="ghost" id="a_close">Cancel</button><button class="btn" id="a_add">Add to my list</button></div>`);
+  d.querySelector('#a_close').onclick=()=>d.close();
+  if(c.hidden)d.querySelector('#a_show').onclick=async()=>{await api('api/edit',{key:c.key,hidden:false});d.close();toast('Done');setTimeout(()=>loadList().then(render),2500)};
+  d.querySelector('#a_add').onclick=async()=>{const n=+d.querySelector('#a_num').value;if(!n){toast('Enter a number');return}
+    await api('api/edit',{key:c.key,num:n,hidden:false,name:d.querySelector('#a_name').value.trim()===c.name?'':d.querySelector('#a_name').value.trim(),group:d.querySelector('#a_group').value.trim()===c.group?'':d.querySelector('#a_group').value.trim()});
+    d.close();toast('Added');setTimeout(()=>loadList().then(render),2500)};
+}
+(async()=>{await loadState();await loadList();render()})();
+</script>
+</body>
+</html>

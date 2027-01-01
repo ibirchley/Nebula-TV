@@ -1,0 +1,19 @@
+name: Nebula Organiser
+version: "1.0.0"
+slug: nebula_organiser
+description: Your Sky-style channel list and tidy TV guide for every Nebula TV
+url: https://github.com/ibirchley/Nebula-TV
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8799
+panel_icon: mdi:television-guide
+panel_title: Nebula Organiser
+ports:
+  8799/tcp: 8799
+ports_description:
+  8799/tcp: Channel list and guide for your TVs

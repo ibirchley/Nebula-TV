@@ -3,6 +3,9 @@ name: Build Nebula TV APK
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'nebula_organiser/**'
+      - 'repository.yaml'
   workflow_dispatch:
 
 permissions:
