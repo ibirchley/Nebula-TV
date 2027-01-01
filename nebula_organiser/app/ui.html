@@ -314,6 +314,12 @@ async function renderTidy(m){
     <label class="sw"><input type="checkbox" id="c_on" ${k.on?'checked':''}> Check every night (about 4 am)</label>
     <label class="sw"><input type="checkbox" id="c_hd" ${k.hideDead?'checked':''}> Leave out channels with no working version</label>
     ${k.running?'<button class="btn ghost" id="c_stop" style="width:100%">Stop</button>':'<button class="btn" id="c_go" style="width:100%">Check now</button>'}`})()}</div>
+  <div class="card"><h2>Buffering watchdog</h2>${(()=>{const w=S.watchdog||{};return `<div class="hint">Your TVs report when a channel stalls. If one keeps buffering, it's moved to a steadier version for six hours. If lots of channels buffer at once, that's the connection, not the channels, so nothing is moved and you get an alert instead.</div>
+    <div class="hint"><b class="${w.health==='good'?'ok':w.health==='struggling'?'err':''}">${w.health==='good'?'All good':w.health==='struggling'?'Connection struggling':'Some buffering'}</b>${w.why?' · '+esc(w.why):''}${w.stalls24?` · ${w.stalls24} stalls in the last day`:''}</div>
+    ${w.worst&&w.worst.length?`<div class="hint">Most buffering: ${w.worst.map(esc).join(', ')}</div>`:''}
+    ${w.moved&&w.moved.length?`<div class="hint">Moved to a steadier version today: ${w.moved.map(x=>esc(x.num+' '+x.name)).join(', ')}</div>`:''}
+    <label class="sw"><input type="checkbox" id="w_on" ${w.on?'checked':''}> Move channels that keep buffering</label>
+    <label class="sw"><input type="checkbox" id="w_al" ${w.alert?'checked':''}> Alert me when the connection is struggling</label>`})()}</div>
   <div class="card"><h2>Free guides and logos</h2><div class="hint">${(S.guides||[]).length?'Extra listings from: '+S.guides.map(g=>`${esc(g.id)} (${g.channels})${g.error?' ⚠':''}`).join(', '):'No extra guides needed yet.'}</div>
     <div class="hint">Logos: ${S.logoInfo?`${S.logoInfo.found} better ones found, ${S.logoInfo.provider} from your provider, ${S.logoInfo.none} with none`:'not fetched yet'}.</div>
     <div class="row2"><button class="btn ghost" id="t_eg">Get guides again</button><button class="btn ghost" id="t_el">Get logos again</button></div></div>
@@ -324,6 +330,8 @@ async function renderTidy(m){
   if($('#c_stop'))$('#c_stop').onclick=async()=>{await api('api/check',{stop:true});toast('Stopping');setTimeout(async()=>{await loadState();render()},1500)};
   $('#c_on').onchange=async e=>{await api('api/config',{check:e.target.checked});await loadState()};
   $('#c_hd').onchange=async e=>{await api('api/config',{hideDead:e.target.checked});toast(e.target.checked?'Channels with no working version are left out':'All channels are sent again');await loadState()};
+  $('#w_on').onchange=async e=>{await api('api/config',{watchdog:e.target.checked});toast(e.target.checked?'Channels that keep buffering are moved':'Watchdog off')};
+  $('#w_al').onchange=async e=>{await api('api/config',{alertBuffer:e.target.checked})};
   $('#t_eg').onclick=async()=>{const r=await api('api/extras',{what:'guides'});toast(r.ok?'Getting the free guides: this can take a few minutes':r.msg);busyWas=true;loadState()};
   $('#t_el').onclick=async()=>{const r=await api('api/extras',{what:'logos'});toast(r.ok?'Getting logos':r.msg);busyWas=true;loadState()};
   if($('#t_all'))$('#t_all').onclick=()=>$$('.check',m).forEach(c=>c.checked=true);

@@ -224,9 +224,16 @@ setInterval(() => { if (!state.busy) runRecheck().catch(e => log('recheck', e.me
 const SP = require('./sport')({ log });
 const HA = require('./ha')({ log });
 const tvPage = {}, tvState = {}, sentSig = {};
+const WD = require('./watch')({ file: path.join(CACHE, 'watchdog.json'), log });
 const sig = j => crypto.createHash('sha1').update(JSON.stringify(Object.assign({}, j, { t: 0, name: '' }))).digest('hex');
 setInterval(async () => {   // what each TV is doing (cheap), and live scores while one is on the Sports page
-  for (const tv of cfg.tvs || []) { if (tv.on === false) continue; try { tvPage[tv.id] = Object.assign(JSON.parse(await P.get(tv, '/org/page')), { at: Date.now() }); } catch { tvPage[tv.id] = { at: 0 }; } }
+  for (const tv of cfg.tvs || []) { if (tv.on === false) continue; try { tvPage[tv.id] = Object.assign(JSON.parse(await P.get(tv, '/org/page')), { at: Date.now() }); WD.add(tv.name, tvPage[tv.id].stalls); } catch { tvPage[tv.id] = { at: 0 }; } }
+  if (cfg.watchdog !== false && lineup) {
+    const byNum = new Map(lineup.list.map(c => [c.num, c]));
+    const moved = WD.analyse(e => (byNum.get(e.num) || {}).name);
+    if (moved.length) { rebuildSoon(); sensors().catch(() => { }); }
+    const h = WD.health(); if (h.state === 'struggling' && cfg.alerts !== false && cfg.alertBuffer !== false) { cfg.alertDay = cfg.alertDay || {}; const today = new Date().toDateString(); if (cfg.alertDay.buffer !== today && await HA.notify(cfg.notifyService || 'script.notify_family', '📺 Buffering', h.why + '.')) { cfg.alertDay.buffer = today; writeJSON(F.cfg, cfg); } }
+  }
   if (cfg.sport === false) return;
   const watching = (cfg.tvs || []).filter(t => { const x = tvPage[t.id]; return x && x.at && x.page === 'sport' && x.visible !== false; });
   const stale = Date.now() - SP.st.at;
@@ -279,6 +286,7 @@ async function sensors() {
   await HA.state('sensor.nebula_connections', (a.active || 0) + (b.active || 0), { friendly_name: 'IPTV connections in use', icon: 'mdi:connection', unit_of_measurement: 'connections', login_1: `${a.active || 0} of ${a.max || '?'}`, ...(cfg.user2 ? { login_2: `${b.active || 0} of ${b.max || '?'}` } : {}), max_total: (a.max || 0) + (b.max || 0) });
   const tvs = cfg.tvs || [];
   await HA.state('sensor.nebula_tvs', tvs.filter(t => tvPage[t.id] && tvPage[t.id].at).length, { friendly_name: 'Nebula TVs reachable', icon: 'mdi:television', ...Object.fromEntries(tvs.map(t => [t.name, tvPage[t.id] && tvPage[t.id].at ? (tvPage[t.id].playing ? 'watching' : (tvPage[t.id].page || 'on')) : 'off'])) });
+  { const w = WD.summary(); await HA.state('sensor.nebula_stream_health', w.health, { friendly_name: 'IPTV stream health', icon: w.health === 'good' ? 'mdi:check-network' : w.health === 'struggling' ? 'mdi:network-strength-1-alert' : 'mdi:network-strength-3', detail: w.why || null, stalls_last_24h: w.stalls24, worst_channels: w.worst, stalls_by_login: w.byLogin, moved_today: w.moved.map(x => `${x.num} ${x.name}`), channels_on_steadier_version: w.flaky }); }
   const why = [state.error && 'Refresh: ' + state.error, k.blocked && 'Channel check couldn\u2019t reach the streams', ...tvs.filter(t => { const x = P.status[t.id]; return x && !x.ok && Date.now() - x.at < 3600e3; }).map(t => t.name + ': ' + P.status[t.id].msg)].filter(Boolean);
   await HA.state('binary_sensor.nebula_organiser_problem', why.length ? 'on' : 'off', { friendly_name: 'Nebula Organiser problem', device_class: 'problem', reasons: why });
   // alerts, at most once a day each
@@ -343,7 +351,7 @@ function buildLineup() {
     else if (!c._cc || c._cc === 'uk') for (const [n] of sky.match(c, cfg.region || 'wm')) blocked.add(n);
   }
   for (const e of Object.values(edits)) if (e.num) blocked.delete(+e.num);
-  const deadSet = new Set(Object.keys(C.st.dead || {}));
+  const deadSet = new Set([...Object.keys(C.st.dead || {}), ...(cfg.watchdog !== false ? Object.keys(WD.flaky()) : [])]);
   const s1 = sky.build(home, Object.assign({}, cfg, { blocked, dead: deadSet }), edits, guideIds);
   const used = new Set([...s1.lineup.map(c => c.num), ...blocked]);
   const s2 = world.build(away, Object.assign({}, cfg, { dead: deadSet }), edits, guideIds, used);
@@ -592,6 +600,7 @@ function publicState() {
     token: cfg.token, lastRefresh: cfg.lastRefresh, busy: state.busy, step: state.step, error: state.error,
     counts: lineup ? { list: lineup.list.length, spare: lineup.spare.length, noGuide: lineup.list.filter(c => !c.guideOk).length, guide: Object.keys(guide).length, all: items.length } : null,
     extGuide: cfg.extGuide !== false, usLocal: cfg.usLocal !== false, logos: cfg.logos !== false, logoExtra: cfg.logoExtra !== false, guideDays: +cfg.guideDays || 7, extraGuides: cfg.extraGuides || [],
+    watchdog: Object.assign({ on: cfg.watchdog !== false, alert: cfg.alertBuffer !== false }, WD.summary()),
     ha: { on: HA.on(), alerts: cfg.alerts !== false, alertCheck: cfg.alertCheck !== false, notifyService: cfg.notifyService || 'script.notify_family' },
     share: { sync: cfg.sync !== false, sport: cfg.sport !== false, scoresAt: SP.st.at, scoresErr: SP.st.err, pages: Object.fromEntries((cfg.tvs || []).map(t => [t.id, tvPage[t.id] || null])) },
     vodPrep: { on: cfg.vodPrep !== false, posterMax: +cfg.posterMax || 3000, posters: VL.st.posters, details: VL.st.details, films: (VL.st.counts || {}).films || 0, series: (VL.st.counts || {}).series || 0, running: libJob, msg: VL.st.msg || '', at: cfg.libJobAt || 0 },
@@ -680,7 +689,7 @@ const server = http.createServer(async (req, res) => {
       if (b.newToken) cfg.token = crypto.randomBytes(9).toString('base64url');
       if (b.newCode) pairCode(true);
       if ('setupDone' in b) cfg.setupDone = !!b.setupDone;
-      for (const k of ['check', 'hideDead', 'vodPrep', 'sync', 'sport', 'alerts', 'alertCheck']) if (k in b) cfg[k] = !!b[k];
+      for (const k of ['check', 'hideDead', 'vodPrep', 'sync', 'sport', 'alerts', 'alertCheck', 'watchdog', 'alertBuffer']) if (k in b) cfg[k] = !!b[k];
       if (typeof b.notifyService === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(b.notifyService.trim())) cfg.notifyService = b.notifyService.trim();
       if ('posterMax' in b) cfg.posterMax = Math.max(200, Math.min(10000, Math.round(+b.posterMax) || 3000));
       for (const k of ['extGuide', 'usLocal', 'logos', 'logoExtra']) if (k in b) cfg[k] = !!b[k];

@@ -71,3 +71,7 @@ Every night at about 2 am each TV under *Send to TVs* is backed up (settings, pl
 ## Voice, Echo Hub and now playing
 
 Each TV has `sensor.nebula_<tv>_now_playing` (channel or title, programme, paused…). Under **Setup → Home Assistant → Voice and Echo Hub**, pick the channels you want and copy the secret line and the `nebula_voice.yaml` package it makes. After a restart you get scripts like *Living room BBC One*, *Living room pause* and *Living room off*: add them in the Alexa app and say “Alexa, turn on Living room BBC One”, or put them on the Echo Hub.
+
+## Buffering watchdog
+
+Nebula (build 304 or later) reports every stall and failed stream. If one channel keeps buffering (3 stalls or 2 failures within 20 minutes) it's moved to a steadier version for six hours, then tried again. If several channels buffer at once, that's the connection (VPN or broadband), so nothing is moved and you get an alert instead. `sensor.nebula_stream_health` shows good / some buffering / struggling, the worst channels, stalls per login and what was moved today. Switches are under **Tidy up → Buffering watchdog**.
