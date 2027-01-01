@@ -243,6 +243,30 @@ setInterval(async () => {   // share favourites, Continue watching, resume point
     try { await P.put(tv, 'sync.json', Buffer.from(JSON.stringify(others)), 'sync'); for (const j of others) sentSig[tv.id + '|' + j.name] = sig(j); } catch { }
   }
 }, 120000);
+// Nightly backup of every TV (kept for two weeks), restored with one tap
+const BKDIR = path.join(DATA, 'backups');
+const tvBackups = id => { try { return fs.readdirSync(path.join(BKDIR, id)).filter(f => f.endsWith('.json')).sort().reverse(); } catch { return []; } };
+async function backupTv(tv) {
+  const txt = await P.get(tv, '/org/backup', 45000); const j = JSON.parse(txt);
+  if (!j || !j.nebula) throw new Error('No backup from the TV');
+  const dir = path.join(BKDIR, tv.id); fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, new Date().toISOString().slice(0, 10) + '.json'), txt);
+  for (const f of tvBackups(tv.id).slice(14)) try { fs.unlinkSync(path.join(dir, f)); } catch { }
+  log('backup saved', tv.name, Math.round(txt.length / 1024) + ' KB');
+}
+setInterval(async () => { if (new Date().getHours() !== 2) return; for (const tv of cfg.tvs || []) { const last = tvBackups(tv.id)[0]; if (last && last.startsWith(new Date().toISOString().slice(0, 10))) continue; try { await backupTv(tv); } catch (e) { log('backup', tv.name, e.message); } } }, 15 * 60e3);
+// "Now playing" on each TV, for dashboards and automations
+const slug = s => String(s || 'tv').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'tv';
+const PAGE_NAME = { home: 'Home screen', guide: 'TV guide', live: 'Channels', movies: 'Films', series: 'Series', sport: 'Sports centre', radio: 'Radio', settings: 'Settings', search: 'Search', apps: 'Apps' };
+async function nowPlaying() {
+  if (!HA.on()) return;
+  for (const tv of cfg.tvs || []) {
+    const x = tvPage[tv.id] || {}, n = x.now || null, on = !!x.at;
+    const value = !on ? 'off' : n ? (n.kind === 'live' ? n.name : n.show || n.name) : (x.visible === false ? 'another app' : (PAGE_NAME[x.page] || 'on'));
+    await HA.state(`sensor.nebula_${slug(tv.name)}_now_playing`, value, { friendly_name: `${tv.name} TV`, icon: n ? (n.kind === 'live' ? 'mdi:television-play' : 'mdi:movie-open-play') : 'mdi:television', tv: tv.name, watching: !!n, paused: !!x.paused, kind: n ? n.kind : null, channel: n && n.kind === 'live' ? n.name : null, number: n && n.num || null, programme: n && n.programme || null, programme_ends: n && n.ends ? new Date(n.ends).toISOString() : null, page: on ? x.page || null : null });
+  }
+}
+setInterval(() => nowPlaying().catch(() => { }), 20000);
 let acct = { a: null, b: null, at: 0 }, refreshFails = 0;
 async function sensors() {
   if (!HA.on()) return;
@@ -572,7 +596,8 @@ function publicState() {
     share: { sync: cfg.sync !== false, sport: cfg.sport !== false, scoresAt: SP.st.at, scoresErr: SP.st.err, pages: Object.fromEntries((cfg.tvs || []).map(t => [t.id, tvPage[t.id] || null])) },
     vodPrep: { on: cfg.vodPrep !== false, posterMax: +cfg.posterMax || 3000, posters: VL.st.posters, details: VL.st.details, films: (VL.st.counts || {}).films || 0, series: (VL.st.counts || {}).series || 0, running: libJob, msg: VL.st.msg || '', at: cfg.libJobAt || 0 },
     check: { on: cfg.check !== false, hideDead: !!cfg.hideDead, running: C.st.running, done: C.st.done, total: C.st.total, msg: C.st.msg, t: C.st.t || 0, ok: C.st.ok || 0, swapped: C.st.swapped || 0, none: C.st.none || 0, blocked: !!C.st.blocked },
-    tvs: (cfg.tvs || []).map(t => ({ id: t.id, name: t.name, ip: t.ip, main: t.main || 'a', on: t.on !== false, status: P.status[t.id] || null })),
+    ctlUrl: `/list/${cfg.token}/ctl`, tvSlugs: (cfg.tvs || []).map(t => [t.name, slug(t.name)]),
+    tvs: (cfg.tvs || []).map(t => ({ id: t.id, name: t.name, ip: t.ip, main: t.main || 'a', on: t.on !== false, backups: tvBackups(t.id).slice(0, 14), status: P.status[t.id] || null })),
     guides: X.guideStatus(), logoInfo: X.logoStatus(lineup && lineup.list),
     version: lineup && lineup.version, regions: sky.UK_REGIONS, setupDone: !!cfg.setupDone || (!!cfg.server && !!lineup && !!cfg.lastRefresh),
     pair: { code: pairCode().code, until: pair.until },
@@ -595,6 +620,18 @@ const server = http.createServer(async (req, res) => {
       if (!fs.existsSync(f)) return send(res, 404, 'text/plain', 'Not ready');
       res.writeHead(200, { 'Content-Type': vf[3] ? 'image/jpeg' : 'application/gzip', 'Cache-Control': vf[3] ? 'public, max-age=604800' : 'no-store', 'Access-Control-Allow-Origin': '*' });
       return fs.createReadStream(f).pipe(res);
+    }
+    const cj = p.match(/^\/list\/([^/]+)\/ctl$/);
+    if (cj) {
+      if (cj[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key');
+      const b = req.method === 'POST' ? await body(req) : Object.fromEntries(u.searchParams);
+      const want = String(b.tv || '').toLowerCase().trim(), cmd = String(b.cmd || b.do || 'status').toLowerCase().replace(/[^a-z]/g, ''), v = String(b.value != null ? b.value : b.v || '');
+      const tvs = (cfg.tvs || []).filter(t => !want || t.name.toLowerCase() === want || t.id === want || slug(t.name) === slug(want));
+      if (!tvs.length) return json(res, { ok: false, msg: 'No TV called ' + (b.tv || '') }, 404);
+      const out = [];
+      for (const tv of (want ? tvs.slice(0, 1) : tvs)) { try { out.push(JSON.parse(await P.get(tv, `/link?op=ctl&do=${encodeURIComponent(cmd)}&v=${encodeURIComponent(v)}`))); } catch (e) { out.push({ ok: false, tv: tv.name, msg: e.message }); } }
+      setTimeout(() => { for (const tv of tvs) P.get(tv, '/org/page').then(t => { tvPage[tv.id] = Object.assign(JSON.parse(t), { at: Date.now() }); nowPlaying().catch(() => { }); }).catch(() => { }); }, 2500);
+      return json(res, out.length === 1 ? out[0] : { ok: out.every(o => o.ok !== false), results: out });
     }
     const lj = p.match(/^\/list\/([^/]+)\/lib\.json$/);
     if (lj) { if (lj[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key'); return json(res, Lw.get() || {}); }
@@ -791,6 +828,12 @@ const server = http.createServer(async (req, res) => {
         return json(res, { ok: true, msg: 'Saved: it will be sent once your list is ready' });
       }
       if (b.remove) { cfg.tvs = cfg.tvs.filter(t => t.id !== b.remove); writeJSON(F.cfg, cfg); return json(res, { ok: true }); }
+      if (b.backup) { const tv = cfg.tvs.find(t => t.id === b.backup); if (!tv) return json(res, { ok: false }); try { await backupTv(tv); return json(res, { ok: true, msg: 'Backed up ' + tv.name }); } catch (e) { return json(res, { ok: false, msg: e.message }); } }
+      if (b.restore && b.restore.id) {
+        const tv = cfg.tvs.find(t => t.id === b.restore.id), f = path.join(BKDIR, b.restore.id, String(b.restore.file || '').replace(/[^0-9a-z.-]/gi, ''));
+        if (!tv || !fs.existsSync(f)) return json(res, { ok: false, msg: 'That backup isn\u2019t there' });
+        try { await P.put(tv, 'restore.json', fs.readFileSync(f), 'restore'); return json(res, { ok: true, msg: `Restoring ${tv.name}: Nebula restarts with that backup` }); } catch (e) { return json(res, { ok: false, msg: e.message }); }
+      }
       if (b.main && b.main.id) { const tv = cfg.tvs.find(t => t.id === b.main.id); if (tv) { tv.main = b.main.v === 'b' ? 'b' : 'a'; writeJSON(F.cfg, cfg); if (lineup) { const st = await P.send(tv, pushCtx(), true); return json(res, { ok: st.ok, msg: st.msg }); } } return json(res, { ok: true }); }
       if (b.send) { const tv = cfg.tvs.find(t => t.id === b.send); if (!tv || !lineup) return json(res, { ok: false, msg: 'Nothing to send yet' }); const st = await P.send(tv, pushCtx(), true); return json(res, { ok: st.ok, msg: st.msg }); }
       return json(res, { ok: false }, 400);

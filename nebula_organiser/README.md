@@ -63,3 +63,11 @@ With *Prepare films and series here* on (Films tab), Home Assistant sends each T
 - **Live scores:** the Sports centre's scores are fetched here, once a minute while a TV is on the Sports page and every 20 minutes otherwise, instead of by each TV.
 - **Sensors:** `sensor.nebula_organiser_channels`, `sensor.nebula_provider_expiry`, `sensor.nebula_connections`, `sensor.nebula_tvs` and `binary_sensor.nebula_organiser_problem`.
 - **Alerts** (Setup → Home Assistant): subscription ending within a week, the list not updating, and broken channels after the nightly check, sent with the service you choose (script.notify_family by default). Each alert also fires the event `nebula_organiser_alert`.
+
+## Backups
+
+Every night at about 2 am each TV under *Send to TVs* is backed up (settings, playlists, favourites, lists and history); two weeks are kept. *Restore* puts a TV back exactly as it was on that day; *Back up now* takes one straight away. Needs Nebula build 303 or later.
+
+## Voice, Echo Hub and now playing
+
+Each TV has `sensor.nebula_<tv>_now_playing` (channel or title, programme, paused…). Under **Setup → Home Assistant → Voice and Echo Hub**, pick the channels you want and copy the secret line and the `nebula_voice.yaml` package it makes. After a restart you get scripts like *Living room BBC One*, *Living room pause* and *Living room off*: add them in the Alexa app and say “Alexa, turn on Living room BBC One”, or put them on the Echo Hub.
