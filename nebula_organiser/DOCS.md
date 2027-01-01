@@ -1,83 +1,105 @@
 # Nebula Organiser
 
-Keeps your Sky-style channel list and a tidy TV guide, and serves them to every Nebula TV.
+A Home Assistant add-on that organises your IPTV once, on Home Assistant, and sends the result to every [Nebula TV](https://github.com/ibirchley/Nebula-TV). The TVs get a tidy Sky-style channel list, a small ready-made TV guide, clean logos, films and series prepared in advance, live scores, shared history and nightly backups, so the TV box has far less to do.
 
-1. Start the add-on and open **Nebula Organiser** from the sidebar.
-2. **Settings & TV links**: enter your IPTV provider's server, username and password, pick your region, and tap **Save and refresh**.
-3. Copy the **At home** link into Nebula: Settings → Playlists → add an M3U playlist.
-4. To use it away from home, install the **Tailscale** add-on and use the **Away from home** link with your Tailscale address.
+It's made for a house where Home Assistant is always on and the TVs may be on a VPN (such as Surfshark), which stops them reaching the home network. Home Assistant sends everything **to** the TVs instead, so that doesn't matter.
 
-Your provider login stays inside this add-on. The TV links carry a private key; make a new one if a link is ever shared.
+---
 
-## Using it on your phone
+## Install
 
-- **My list**: each group is a section you can fold. Drag ⠿ to reorder channels (numbers follow the order inside a group) or drag onto another group to move a channel there (it keeps its number). Drag a group's ⠿ to change the group order on the TV. Tap a number or name to change it; if the number is taken you can swap the two.
-- **Add**: search everything at your provider, or add a whole provider group in one tap. Numbers are picked for you and never clash with Sky's.
-- **Tidy up**: match missing guides, remove duplicates, renumber a group.
-- **Setup**: the 6-digit code for adding a TV, countries, and your provider login. *Run the setup wizard again* starts from the beginning.
+1. In Home Assistant: **Settings → Add-ons → Add-on store → ⋮ → Repositories**, add `https://github.com/ibirchley/Nebula-TV`.
+2. Install **Nebula Organiser**, start it and turn on **Show in sidebar**.
+3. Open it from the sidebar. The **setup wizard** asks for your Xtream Codes login, your region, which countries to include and any extra provider groups, then shows a 6-digit code for the TV.
+4. Update an add-on any time with **⋮ → Check for updates → Update**.
 
-## Numbers
+## Getting the list onto a TV
 
-- Sky channels use Sky's numbers for your region (101–999).
-- **USA** uses DirecTV's numbers plus 1000 (CNN 1202, ESPN 1206); ones DirecTV doesn't have can go in the 1900s.
-- **Ireland, Canada, Australia, New Zealand** start at 2001, 2101, 2201 and 2301. Other countries get the next free block from 2401.
+- **Send to TVs (recommended, works with a VPN on the TV):** under **Setup → Send to TVs**, add the TV's address and Nebula's control key. Home Assistant sends the list, guide, logos, films and everything else to Nebula, and sends it again whenever something changes.
+- **Pair with a code (TVs without a VPN):** in Nebula, **Settings → Playlists → Add playlist → Nebula Organiser**, type Home Assistant's address and the 6-digit code.
+- **Away from home:** install the Tailscale add-on and use the Tailscale address.
 
-## Guide and logos
+---
 
-- Channels your provider has no listings for are filled in from the free epgshare01 guides (and EPGTalk for US local stations). You can add your own XMLTV links under **Setup → Guide and logos**.
-- The guide sent to the TVs only has your channels, from now up to the number of days you choose (7 by default), so it's small and quick to load.
-- Better logos come from tv-logos and iptv-org. They're downloaded once, shrunk to TV size and served from Home Assistant. Tap ⋯ on a channel to pick a different logo.
-- Nebula TV (build 294 or later) doesn't fetch guides or logos itself for a playlist added with the Nebula Organiser code.
+## The channel list
 
-## A TV with a VPN on it
+**My list** (phone-first): each group is a section you can fold. Drag ⠿ to reorder (numbers follow the order in a group), drag onto another group to move a channel (it keeps its number), drag a group to change the order on the TV. Tap a number or name to change it; if a number is taken you can swap the two. Most changes have **Undo**.
 
-If a TV can't reach Home Assistant (for example Surfshark routes Nebula through the VPN), add it under **Setup → Send to TVs** with its address and Nebula's control key. Home Assistant then sends the list, guide and logos to Nebula, and Nebula adds the playlist by itself. It's sent again whenever something changes. Needs Nebula TV build 295 or later, opened at least once since the TV started.
+**Numbers**
+- **Sky channels** use Sky's numbers for your region (101–999), including the right BBC One and ITV.
+- **USA** uses **DirecTV's numbers + 1000** (CNN 1202, ESPN 1206, Fox News 1360), grouped as News, Sports, Entertainment, Kids and so on. Ones DirecTV doesn't have can go in the 1900s.
+- **Ireland, Canada, Australia, New Zealand** start at 2001, 2101, 2201 and 2301; other countries get the next free block from 2401.
+- Nothing ever clashes with Sky's numbers, and every suggested number is a free one.
+
+**Add**: search everything at your provider, or **Add all** of one of its groups with numbers picked for you.
+**Groups**: make your own, rename any, reorder them.
+**Versions**: each channel keeps up to four spare versions, sent to the TV for Nebula's **Versions** button and automatic fall-back.
+
+## TV guide
+
+- Your provider's guide, with channels matched automatically.
+- Missing listings filled from **free guides** (epgshare01 per country, EPGTalk for US local stations) and any XMLTV links you add.
+- Trimmed to your channels and the days you choose (7 by default), so the TV loads a small file.
+- **Tidy up** suggests guide matches for channels that have none.
+
+## Logos
+
+Better logos from **tv-logos** and **iptv-org**, downloaded once, shrunk to TV size and sent to the TVs. Tap ⋯ on a channel to pick another.
 
 ## Films and series
 
-The **Films** tab lists your provider's film and series categories. Tick the ones to show on the TV, tap a name to rename it, and drag to set the order; *English-speaking only*, *Hide adult* and *Tidy names* do it in one tap. Nebula (build 296 or later) loads the films and series straight from your provider with those choices, and hides that login's live channels because your organised list has them.
-
-The add-on also works out which titles are Netflix, Prime Video, Apple TV+, Disney+, HBO Max and Paramount+ originals (from Wikipedia's lists, once a day) and sends that to the TVs, so Nebula (build 300 or later) fills its streaming-service rows without looking them up itself. Without the organiser, Nebula's own *Find streaming originals online* setting does it as before.
-
-## Channel check
-
-Every night at about 4 am (and whenever you tap **Tidy up → Check now**) Home Assistant tries each channel, one at a time, pausing while anyone is watching. A channel that doesn't play is swapped for a version from your provider that does. Turn on *Leave out channels with no working version* to drop the rest from the TVs. If Home Assistant can't play any channels at all (some broadband providers block IPTV servers without a VPN) it changes nothing and says so.
-
-When a channel's best version stops working, the TVs get the best working spare straight away. Every 45 minutes the broken versions are tried again (best picture first), and the better one goes back to the TVs as soon as it plays.
-
-Spare versions of each channel are sent too, so Nebula's **Versions** button (V while watching) lets you switch on the TV.
-
-Nebula (build 298 and later) leaves the channel check, logos and free guides to the organiser when an organiser playlist is in use. With playlists loaded straight into Nebula, it does them itself as before.
+- **Films** tab: choose which provider categories show, rename them, set their order; *English-speaking only*, *Hide adult* and *Tidy names* in one tap.
+- **Ready-made for the TVs**: a slim catalogue of just those categories, **posters** for the top titles (3,000 by default), the **streaming-service sorting** (Netflix, Prime Video, Disney+… from Wikipedia's lists of originals) and **details** (plot, cast, episodes), fetched slowly at about 3 am. Nebula reads them from the TV itself, so Films and Box sets open quickly.
+- Nebula loads the titles from your provider with these choices; that login's live channels are hidden because the organised list has them.
 
 ## Two logins
 
-Add a second username and password (same server) under **Setup → Provider and picture**. Nebula (build 299 or later) then has two connections on each TV: it watches on one and records, or shows a second picture, on the other, for channels, films and series. Under **Send to TVs**, choose which login each TV streams on first, so two TVs can each use their own. The channel check uses whichever login has a free connection.
+Add a second username and password on the same server. Each TV then has two connections: watch on one while recording or showing a second picture on the other. Choose which login each TV uses first under **Send to TVs**.
 
-## Films and series, ready-made
+## Keeping channels working
 
-With *Prepare films and series here* on (Films tab), Home Assistant sends each TV a slim catalogue of just the categories you show, small posters for the top titles (3,000 by default), the sorting Nebula's library uses (versions, streaming services, genres) and details for those titles (plot, cast, episodes). Posters and details are fetched slowly at about 3 am so the provider isn't hammered, and catch up over a few nights. Nebula (build 301 or later) reads all of it from the TV itself; anything not prepared still comes from the provider as before.
+- **Channel check:** every night at about 4 am each channel is tried, one at a time and never while someone's watching. A channel that doesn't play is swapped for a version that does, and broken versions are tried again every 45 minutes (best picture first) and switched back as soon as they work. Optionally leave out channels with no working version.
+- **Buffering watchdog:** the TVs report every stall. A channel that keeps buffering is moved to a steadier version for six hours; if several channels buffer at once it's the connection (VPN or broadband), so nothing is moved and you get an alert.
 
-## Sharing between TVs, live scores, Home Assistant
+## Live sport
 
-- **Share watching:** favourites, Continue watching, resume points, Watch later and reminders are passed between the TVs under *Send to TVs* every couple of minutes, using Nebula's own newest-wins merge. Needs Nebula build 302 or later.
-- **Live scores:** the Sports centre's scores are fetched here, once a minute while a TV is on the Sports page and every 20 minutes otherwise, instead of by each TV.
-- **Sensors:** `sensor.nebula_organiser_channels`, `sensor.nebula_provider_expiry`, `sensor.nebula_connections`, `sensor.nebula_tvs` and `binary_sensor.nebula_organiser_problem`.
-- **Alerts** (Setup → Home Assistant): subscription ending within a week, the list not updating, and broken channels after the nightly check, sent with the service you choose (script.notify_family by default). Each alert also fires the event `nebula_organiser_alert`.
+Live scores for Nebula's **Sports centre** are fetched here, once a minute while a TV is on the Sports page and every 20 minutes otherwise, instead of by each TV.
 
-## Backups
+## Sharing, backups and control
 
-Every night at about 2 am each TV under *Send to TVs* is backed up (settings, playlists, favourites, lists and history); two weeks are kept. *Restore* puts a TV back exactly as it was on that day; *Back up now* takes one straight away. Needs Nebula build 303 or later.
+- **Shared watching:** favourites, Continue watching, resume points, Watch later and reminders are passed between the TVs every couple of minutes (newest wins).
+- **Backups:** every TV is backed up each night at about 2 am; two weeks are kept. **Restore** puts a TV back as it was on that day.
+- **Voice and Echo Hub:** *Setup → Home Assistant → Voice and Echo Hub* writes a `nebula_voice.yaml` package and a secret line. After a restart you get scripts like *Living room BBC One*, *Living room pause* and *Living room off* for Alexa (“Alexa, turn on Living room BBC One”), routines and the Echo Hub.
 
-## Voice, Echo Hub and now playing
+## Home Assistant sensors and alerts
 
-Each TV has `sensor.nebula_<tv>_now_playing` (channel or title, programme, paused…). Under **Setup → Home Assistant → Voice and Echo Hub**, pick the channels you want and copy the secret line and the `nebula_voice.yaml` package it makes. After a restart you get scripts like *Living room BBC One*, *Living room pause* and *Living room off*: add them in the Alexa app and say “Alexa, turn on Living room BBC One”, or put them on the Echo Hub.
+| Entity | Shows |
+|---|---|
+| `sensor.nebula_organiser_channels` | Channels in the list; working, swapped and broken; last check and refresh |
+| `sensor.nebula_provider_expiry` | When the subscription ends, with days left |
+| `sensor.nebula_connections` | Connections in use, per login |
+| `sensor.nebula_tvs` | Each TV: off, on, or watching |
+| `sensor.nebula_<tv>_now_playing` | Channel or title, programme, when it ends, paused |
+| `sensor.nebula_stream_health` | Good / some buffering / struggling, worst channels, what was moved |
+| `binary_sensor.nebula_organiser_problem` | On when something needs attention, with the reasons |
+| `binary_sensor.nebula_organiser_vpn` | Whether the organiser's VPN is connected |
 
-## Buffering watchdog
-
-Nebula (build 304 or later) reports every stall and failed stream. If one channel keeps buffering (3 stalls or 2 failures within 20 minutes) it's moved to a steadier version for six hours, then tried again. If several channels buffer at once, that's the connection (VPN or broadband), so nothing is moved and you get an alert instead. `sensor.nebula_stream_health` shows good / some buffering / struggling, the worst channels, stalls per login and what was moved today. Switches are under **Tidy up → Buffering watchdog**.
+**Alerts** (at most once a day each), sent with the service you choose (`script.notify_family` by default) and as the event `nebula_organiser_alert`: subscription ending within a week, the list not updating, broken channels after the nightly check, and the connection struggling.
 
 ## VPN for the organiser
 
-**Setup → VPN for the organiser**: paste a WireGuard file from Surfshark (surfshark.com → VPN → Manual setup → Router → WireGuard: generate a key pair, choose a location, download). Everything the organiser sends to your IPTV provider, the channel check included, then goes through Surfshark. Your home network, Home Assistant, Tailscale and the TVs are reached directly, and the rest of Home Assistant (Ring, Tado, Alexa) isn't affected. The internet is only reachable through the VPN, so if it drops nothing goes out without it, and the organiser waits until it's back. `binary_sensor.nebula_organiser_vpn` shows whether it's connected.
+**Setup → VPN for the organiser**: choose (or paste) a WireGuard file from Surfshark (surfshark.com → VPN → Manual setup → Router → WireGuard). Everything the organiser sends to your provider then goes through the VPN; the home network, Home Assistant, Tailscale and the TVs are reached directly, and the rest of Home Assistant (Ring, Tado, Alexa) isn't affected. The internet is only reachable through the VPN, so if it drops nothing goes out without it (kill switch).
 
 The add-on needs network admin rights for this, so Home Assistant shows a lower security rating for it.
+
+---
+
+## Privacy and security
+
+- Your provider login, the WireGuard file and the TVs' control keys stay inside the add-on and are never shown back in the editor.
+- The editor only opens through Home Assistant. TV links and the control address need the add-on's **private key**; if one is ever shared, **Setup → Make a new private key**.
+- Without the VPN, the organiser talks to your provider from your normal broadband (list, guide, films, and the channel check, which plays channels briefly). Turn the channel check off, or use the VPN, if you don't want that.
+
+## Which Nebula build
+
+Most features need a recent Nebula TV: sending to TVs (build 295+), films and series choices (296+), Versions button with spares (298+), two logins (299+), streaming-service sorting (300+), ready-made films (301+), sharing and live scores (302+), backups and now playing (303+), buffering watchdog (304+).
