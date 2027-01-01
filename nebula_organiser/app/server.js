@@ -186,7 +186,7 @@ setInterval(() => { if (!libJob && VL.hasRaw() && new Date().getHours() === 3 &&
 const C = require('./check')({ log });
 Object.assign(C.st, readJSON(F.dead, {}), { running: false });
 let checkCred = null;
-async function loginInfo(u, p) { try { const r = await fetch(`${base()}/player_api.php?username=${encodeURIComponent(u)}&password=${encodeURIComponent(p)}`, { headers: UA, signal: AbortSignal.timeout(15000) }); const j = await r.json(); const x = (j && j.user_info) || {}; return { max: +x.max_connections || 0, active: +x.active_cons || 0 }; } catch { return null; } }
+async function loginInfo(u, p) { try { const r = await fetch(`${base()}/player_api.php?username=${encodeURIComponent(u)}&password=${encodeURIComponent(p)}`, { headers: UA, signal: AbortSignal.timeout(15000) }); const j = await r.json(); const x = (j && j.user_info) || {}; return { max: +x.max_connections || 0, active: +x.active_cons || 0, exp: x.exp_date ? +x.exp_date * 1000 : 0, status: x.status || '' }; } catch { return null; } }
 async function freeLogin() {   // {max, active} of the login the check will use next
   const L = [[cfg.user, cfg.pass]]; if (cfg.user2 && cfg.pass2) L.push([cfg.user2, cfg.pass2]);
   let last = null;
@@ -206,6 +206,8 @@ async function runCheck() {
   const keep = ({ t, ok, bad, swapped, none, dead, msg, blocked }) => ({ t, ok, bad, swapped, none, dead, msg, blocked });
   writeJSON(F.dead, keep(C.st));
   if (dead) { rebuildSoon(); }
+  if (dead && C.st.none > 0 && cfg.alerts !== false && cfg.alertCheck !== false) HA.notify(cfg.notifyService || 'script.notify_family', '📺 Channel check', `${C.st.none} channel${C.st.none === 1 ? ' isn\u2019t' : 's aren\u2019t'} working${C.st.swapped ? `, ${C.st.swapped} switched to a working version` : ''}.`).catch(() => { });
+  sensors().catch(() => { });
 }
 // Every 45 minutes: try the broken versions again, best picture first, and switch back as soon as one works
 async function runRecheck() {
@@ -218,6 +220,51 @@ async function runRecheck() {
   if (back.length) { writeJSON(F.dead, Object.assign(readJSON(F.dead, {}), { dead: C.st.dead })); rebuildSoon(); }
 }
 setInterval(() => { if (!state.busy) runRecheck().catch(e => log('recheck', e.message)); }, 45 * 60e3);
+// ---------- sharing watching between TVs, live scores, Home Assistant sensors and alerts ----------
+const SP = require('./sport')({ log });
+const HA = require('./ha')({ log });
+const tvPage = {}, tvState = {}, sentSig = {};
+const sig = j => crypto.createHash('sha1').update(JSON.stringify(Object.assign({}, j, { t: 0, name: '' }))).digest('hex');
+setInterval(async () => {   // what each TV is doing (cheap), and live scores while one is on the Sports page
+  for (const tv of cfg.tvs || []) { if (tv.on === false) continue; try { tvPage[tv.id] = Object.assign(JSON.parse(await P.get(tv, '/org/page')), { at: Date.now() }); } catch { tvPage[tv.id] = { at: 0 }; } }
+  if (cfg.sport === false) return;
+  const watching = (cfg.tvs || []).filter(t => { const x = tvPage[t.id]; return x && x.at && x.page === 'sport' && x.visible !== false; });
+  const stale = Date.now() - SP.st.at;
+  const targets = watching.length ? (stale > 55e3 ? watching : []) : (stale > 20 * 60e3 ? (cfg.tvs || []).filter(t => tvPage[t.id] && tvPage[t.id].at) : []);
+  if (!targets.length || SP.st.busy) return;
+  if (await SP.load()) { const body = Buffer.from(JSON.stringify({ at: SP.st.at, ev: SP.st.ev })); for (const tv of targets) P.put(tv, 'sport.json', body, 'sport').catch(() => { }); }
+}, 20000);
+setInterval(async () => {   // share favourites, Continue watching, resume points and Watch later between TVs
+  const tvs = (cfg.tvs || []).filter(t => t.on !== false); if (cfg.sync === false || tvs.length < 2) return;
+  for (const tv of tvs) { try { const j = JSON.parse(await P.get(tv, '/org/state')); if (j && j.ok) tvState[tv.id] = j; } catch { } }
+  for (const tv of tvs) {
+    const others = tvs.filter(o => o.id !== tv.id && tvState[o.id]).map(o => tvState[o.id]).filter(j => (sentSig[tv.id + '|' + j.name] !== sig(j)));
+    if (!others.length) continue;
+    try { await P.put(tv, 'sync.json', Buffer.from(JSON.stringify(others)), 'sync'); for (const j of others) sentSig[tv.id + '|' + j.name] = sig(j); } catch { }
+  }
+}, 120000);
+let acct = { a: null, b: null, at: 0 }, refreshFails = 0;
+async function sensors() {
+  if (!HA.on()) return;
+  if (Date.now() - acct.at > 4 * 60e3 && cfg.server) { acct = { a: await loginInfo(cfg.user, cfg.pass), b: cfg.user2 ? await loginInfo(cfg.user2, cfg.pass2) : null, at: Date.now() }; }
+  const k = C.st, L = lineup ? lineup.list : [];
+  await HA.state('sensor.nebula_organiser_channels', L.length, { friendly_name: 'Nebula channels', icon: 'mdi:television-classic', unit_of_measurement: 'channels', working: k.ok || 0, swapped: k.swapped || 0, not_working: k.none || 0, with_guide: L.filter(c => c.guideOk).length, last_check: k.t ? new Date(k.t).toISOString() : null, last_refresh: cfg.lastRefresh ? new Date(cfg.lastRefresh).toISOString() : null });
+  const exp = (acct.a && acct.a.exp) || 0;
+  if (exp) await HA.state('sensor.nebula_provider_expiry', new Date(exp).toISOString(), { friendly_name: 'IPTV subscription ends', device_class: 'timestamp', icon: 'mdi:calendar-alert', days_left: Math.floor((exp - Date.now()) / 864e5), status: acct.a.status });
+  const a = acct.a || {}, b = acct.b || {};
+  await HA.state('sensor.nebula_connections', (a.active || 0) + (b.active || 0), { friendly_name: 'IPTV connections in use', icon: 'mdi:connection', unit_of_measurement: 'connections', login_1: `${a.active || 0} of ${a.max || '?'}`, ...(cfg.user2 ? { login_2: `${b.active || 0} of ${b.max || '?'}` } : {}), max_total: (a.max || 0) + (b.max || 0) });
+  const tvs = cfg.tvs || [];
+  await HA.state('sensor.nebula_tvs', tvs.filter(t => tvPage[t.id] && tvPage[t.id].at).length, { friendly_name: 'Nebula TVs reachable', icon: 'mdi:television', ...Object.fromEntries(tvs.map(t => [t.name, tvPage[t.id] && tvPage[t.id].at ? (tvPage[t.id].playing ? 'watching' : (tvPage[t.id].page || 'on')) : 'off'])) });
+  const why = [state.error && 'Refresh: ' + state.error, k.blocked && 'Channel check couldn\u2019t reach the streams', ...tvs.filter(t => { const x = P.status[t.id]; return x && !x.ok && Date.now() - x.at < 3600e3; }).map(t => t.name + ': ' + P.status[t.id].msg)].filter(Boolean);
+  await HA.state('binary_sensor.nebula_organiser_problem', why.length ? 'on' : 'off', { friendly_name: 'Nebula Organiser problem', device_class: 'problem', reasons: why });
+  // alerts, at most once a day each
+  const today = new Date().toDateString(); cfg.alertDay = cfg.alertDay || {};
+  const alert = async (kind, title, msg) => { if (cfg.alerts === false || cfg.alertDay[kind] === today) return; if (await HA.notify(cfg.notifyService || 'script.notify_family', title, msg)) { cfg.alertDay[kind] = today; writeJSON(F.cfg, cfg); } };
+  if (exp) { const d = Math.floor((exp - Date.now()) / 864e5); if (d <= 7) await alert('expiry', '📺 IPTV subscription', d < 0 ? 'Your IPTV subscription has ended.' : `Your IPTV subscription ends in ${d} day${d === 1 ? '' : 's'} (${new Date(exp).toLocaleDateString('en-GB')}).`); }
+  if (refreshFails >= 2) await alert('refresh', '📺 Nebula Organiser', 'Couldn\u2019t update the channel list from your provider: ' + (state.error || 'no answer'));
+}
+setInterval(() => sensors().catch(e => log('sensors', e.message)), 5 * 60e3);
+setTimeout(() => sensors().catch(() => { }), 30000);
 // Every night at about 4 am (Home Assistant's time zone)
 setInterval(() => { if (cfg.check !== false && lineup && !C.st.running && !state.busy && new Date().getHours() === (+cfg.checkHour || 4) && Date.now() - (C.st.t || 0) > 20 * 3600e3) runCheck(); }, 10 * 60e3);
 const pushCtx = () => ({ lineup, makeM3U, logoFile: h => path.join(DATA, 'logos', h), epgOut: F.epgOut, org: vod.cats.length ? vodOut() : null, lib: Lw.get(), vl: cfg.vodPrep === false ? null : VL });
@@ -398,11 +445,11 @@ async function refresh(full) {
     buildLineup();
     await extrasStep(false);
     await writeGuide();
-    cfg.lastRefresh = Date.now(); writeJSON(F.cfg, cfg);
+    cfg.lastRefresh = Date.now(); writeJSON(F.cfg, cfg); refreshFails = 0;
     state.step = '';
     log('refresh done', lineup.list.length, 'channels in the list');
   } catch (e) {
-    state.error = String(e.message || e); state.step = '';
+    state.error = String(e.message || e); state.step = ''; refreshFails++;
     log('refresh failed', state.error);
   } finally { state.busy = false; }
 }
@@ -521,6 +568,8 @@ function publicState() {
     token: cfg.token, lastRefresh: cfg.lastRefresh, busy: state.busy, step: state.step, error: state.error,
     counts: lineup ? { list: lineup.list.length, spare: lineup.spare.length, noGuide: lineup.list.filter(c => !c.guideOk).length, guide: Object.keys(guide).length, all: items.length } : null,
     extGuide: cfg.extGuide !== false, usLocal: cfg.usLocal !== false, logos: cfg.logos !== false, logoExtra: cfg.logoExtra !== false, guideDays: +cfg.guideDays || 7, extraGuides: cfg.extraGuides || [],
+    ha: { on: HA.on(), alerts: cfg.alerts !== false, alertCheck: cfg.alertCheck !== false, notifyService: cfg.notifyService || 'script.notify_family' },
+    share: { sync: cfg.sync !== false, sport: cfg.sport !== false, scoresAt: SP.st.at, scoresErr: SP.st.err, pages: Object.fromEntries((cfg.tvs || []).map(t => [t.id, tvPage[t.id] || null])) },
     vodPrep: { on: cfg.vodPrep !== false, posterMax: +cfg.posterMax || 3000, posters: VL.st.posters, details: VL.st.details, films: (VL.st.counts || {}).films || 0, series: (VL.st.counts || {}).series || 0, running: libJob, msg: VL.st.msg || '', at: cfg.libJobAt || 0 },
     check: { on: cfg.check !== false, hideDead: !!cfg.hideDead, running: C.st.running, done: C.st.done, total: C.st.total, msg: C.st.msg, t: C.st.t || 0, ok: C.st.ok || 0, swapped: C.st.swapped || 0, none: C.st.none || 0, blocked: !!C.st.blocked },
     tvs: (cfg.tvs || []).map(t => ({ id: t.id, name: t.name, ip: t.ip, main: t.main || 'a', on: t.on !== false, status: P.status[t.id] || null })),
@@ -594,7 +643,8 @@ const server = http.createServer(async (req, res) => {
       if (b.newToken) cfg.token = crypto.randomBytes(9).toString('base64url');
       if (b.newCode) pairCode(true);
       if ('setupDone' in b) cfg.setupDone = !!b.setupDone;
-      for (const k of ['check', 'hideDead', 'vodPrep']) if (k in b) cfg[k] = !!b[k];
+      for (const k of ['check', 'hideDead', 'vodPrep', 'sync', 'sport', 'alerts', 'alertCheck']) if (k in b) cfg[k] = !!b[k];
+      if (typeof b.notifyService === 'string' && /^[a-z_]+\.[a-z0-9_]+$/.test(b.notifyService.trim())) cfg.notifyService = b.notifyService.trim();
       if ('posterMax' in b) cfg.posterMax = Math.max(200, Math.min(10000, Math.round(+b.posterMax) || 3000));
       for (const k of ['extGuide', 'usLocal', 'logos', 'logoExtra']) if (k in b) cfg[k] = !!b[k];
       if ('guideDays' in b) cfg.guideDays = Math.max(1, Math.min(14, Math.round(+b.guideDays) || 7));
@@ -704,6 +754,7 @@ const server = http.createServer(async (req, res) => {
       const b = await body(req);
       if (b.stop) { C.st.stop = true; return json(res, { ok: true }); }
       if (b.recheck) { runRecheck().catch(() => { }); return json(res, { ok: true }); }
+      if (b.testAlert) { const ok = await HA.notify(cfg.notifyService || 'script.notify_family', '📺 Nebula Organiser', 'Test alert: alerts from the organiser reach you.'); return json(res, { ok, msg: ok ? 'Test alert sent' : 'Home Assistant didn\u2019t accept that: check the service name' }); }
       if (b.library) { if (libJob) return json(res, { ok: false, msg: 'Already getting posters and details' }); runLibJob(true); return json(res, { ok: true }); }
       if (C.st.running) return json(res, { ok: false, msg: 'A check is already running' });
       if (!lineup) return json(res, { ok: false, msg: 'No list yet' });

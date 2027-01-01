@@ -17,7 +17,7 @@ module.exports = function ({ CACHE, DATA, log }) {
       if (body) r.end(body); else r.end();
     });
   }
-  const put = (tv, f, body, done) => req(tv, 'POST', `/org/put?ck=${encodeURIComponent(tv.key)}&f=${encodeURIComponent(f)}${done ? '&done=1' : ''}`, body, 120000);
+  const put = (tv, f, body, done) => req(tv, 'POST', `/org/put?ck=${encodeURIComponent(tv.key)}&f=${encodeURIComponent(f)}${done ? '&done=' + (done === true ? '1' : encodeURIComponent(done)) : ''}`, body, 120000);
 
   /** lineup: {list, version}; makeM3U(list, epgUrl, logoBase); logoFile(hash) -> path; epgOut: guide file */
   async function send(tv, { lineup, makeM3U, logoFile, epgOut, org, lib, vl }, force) {
@@ -64,5 +64,5 @@ module.exports = function ({ CACHE, DATA, log }) {
   }
   let timer = null;
   function soon(tvs, ctx, ms) { clearTimeout(timer); timer = setTimeout(async () => { for (const tv of tvs || []) if (tv.on !== false) await send(tv, ctx(), false); }, ms || 5000); }
-  return { send, soon, status };
+  return { send, soon, status, get: (tv, p) => req(tv, 'GET', p + (p.includes('?') ? '&' : '?') + 'ck=' + encodeURIComponent(tv.key), null, 10000), put };
 };

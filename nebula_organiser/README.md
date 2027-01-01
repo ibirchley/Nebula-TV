@@ -56,3 +56,10 @@ Add a second username and password (same server) under **Setup → Provider and 
 ## Films and series, ready-made
 
 With *Prepare films and series here* on (Films tab), Home Assistant sends each TV a slim catalogue of just the categories you show, small posters for the top titles (3,000 by default), the sorting Nebula's library uses (versions, streaming services, genres) and details for those titles (plot, cast, episodes). Posters and details are fetched slowly at about 3 am so the provider isn't hammered, and catch up over a few nights. Nebula (build 301 or later) reads all of it from the TV itself; anything not prepared still comes from the provider as before.
+
+## Sharing between TVs, live scores, Home Assistant
+
+- **Share watching:** favourites, Continue watching, resume points, Watch later and reminders are passed between the TVs under *Send to TVs* every couple of minutes, using Nebula's own newest-wins merge. Needs Nebula build 302 or later.
+- **Live scores:** the Sports centre's scores are fetched here, once a minute while a TV is on the Sports page and every 20 minutes otherwise, instead of by each TV.
+- **Sensors:** `sensor.nebula_organiser_channels`, `sensor.nebula_provider_expiry`, `sensor.nebula_connections`, `sensor.nebula_tvs` and `binary_sensor.nebula_organiser_problem`.
+- **Alerts** (Setup → Home Assistant): subscription ending within a week, the list not updating, and broken channels after the nightly check, sent with the service you choose (script.notify_family by default). Each alert also fires the event `nebula_organiser_alert`.
