@@ -1,6 +1,7 @@
 ARG BUILD_FROM
 FROM $BUILD_FROM
-RUN apk add --no-cache nodejs
+# vips shrinks logos to TV size; the add-on still works without it
+RUN apk add --no-cache nodejs && (apk add --no-cache vips-tools || true)
 COPY app /app
 ENV DATA_DIR=/data PORT=8799
 CMD ["node", "/app/server.js"]

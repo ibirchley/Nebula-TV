@@ -21,3 +21,10 @@ Your provider login stays inside this add-on. The TV links carry a private key; 
 - Sky channels use Sky's numbers for your region (101–999).
 - **USA** uses DirecTV's numbers plus 1000 (CNN 1202, ESPN 1206); ones DirecTV doesn't have can go in the 1900s.
 - **Ireland, Canada, Australia, New Zealand** start at 2001, 2101, 2201 and 2301. Other countries get the next free block from 2401.
+
+## Guide and logos
+
+- Channels your provider has no listings for are filled in from the free epgshare01 guides (and EPGTalk for US local stations). You can add your own XMLTV links under **Setup → Guide and logos**.
+- The guide sent to the TVs only has your channels, from now up to the number of days you choose (7 by default), so it's small and quick to load.
+- Better logos come from tv-logos and iptv-org. They're downloaded once, shrunk to TV size and served from Home Assistant. Tap ⋯ on a channel to pick a different logo.
+- Nebula TV (build 294 or later) doesn't fetch guides or logos itself for a playlist added with the Nebula Organiser code.

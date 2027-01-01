@@ -122,6 +122,13 @@ function walkXml(file, onEl) {
 const attr = (s, a) => { const m = s.match(new RegExp(`\\s${a}="([^"]*)"`)); return m ? m[1] : ''; };
 const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
 const xesc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const X = require('./extras')({ CACHE, DATA, log, walkXml, attr, unesc });
+const allGuide = () => Object.assign({}, X.channels(), guide);
+// Keep programmes from a little before now up to the chosen number of days ahead
+const xt = v => { const m = String(v || '').match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)?\s*([+-]\d{4})?/); if (!m) return NaN;
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)); const z = m[7] ? (m[7][0] === '-' ? -1 : 1) * (+m[7].slice(1, 3) * 60 + +m[7].slice(3)) * 60000 : 0; return t - z; };
+const keeper = () => { const from = Date.now() - 3 * 3600e3, to = Date.now() + (Math.max(1, Math.min(14, +cfg.guideDays || 7))) * 86400e3;
+  return el => { const st = xt(attr(el, 'start')), sp = xt(attr(el, 'stop')); if (isNaN(st)) return true; return (isNaN(sp) ? st + 3600e3 : sp) >= from && st <= to; }; };
 
 async function readGuideChannels() {
   state.step = 'Reading the TV guide';
@@ -149,7 +156,7 @@ function guideKeyIndex() {
 }
 
 function buildLineup() {
-  const guideIds = new Set(Object.keys(guide));
+  const guideIds = new Set(Object.keys(allGuide()));
   // UK (and unknown) channels go on the Sky list; other countries get their own blocks
   const home = [], away = [];
   for (const c of items) {
@@ -185,18 +192,22 @@ function buildLineup() {
   for (const c of all) { const g = groups.renames[c.group]; if (g) c.group = g; }
   const taken = new Set(all.map(c => c.key));
   const r = { lineup: all, spare: items.filter(c => !taken.has(c.key)), alts: new Map([...s1.alts, ...s2.alts]) };
-  const gk = guideKeyIndex();
+  const gk = guideKeyIndex(), GA = allGuide();
   for (const c of r.lineup) {
     const e = edits[c.key] || {};
-    c.guideAuto = false;
+    c.guideAuto = false; c.guideExt = false;
     if (e.epg !== undefined && e.epg !== '') c.epg = e.epg;
     else if (c.tvgId && guideIds.has(c.tvgId)) c.epg = c.tvgId;
     else {
       const k = [sky.key(c.skyName), sky.key(c.rawName), sky.key(c.name), world.nkey(c.rawName)].find(x => x && gk.has(x));
       c.epg = k ? gk.get(k) : '';
       c.guideAuto = !!k;
+      if (!c.epg) { const x = X.match(c); if (x) { c.epg = x; c.guideAuto = true; c.guideExt = true; } }
     }
-    c.guideOk = !!(c.epg && guideIds.has(c.epg));
+    if (c.epg && c.epg.startsWith('x:')) c.guideExt = true;
+    c.guideOk = !!(c.epg && GA[c.epg]);
+    c.logoH = cfg.logos === false ? '' : X.logoFor(c.key);
+    c.logoPick = e.logo || '';
   }
   // Playlist order: your group order first, then by number inside each group
   const gi = g => { const i = groups.order.indexOf(g); return i < 0 ? 1e6 : i; };
@@ -216,11 +227,11 @@ function buildLineup() {
 
 function streamUrl(c) { return `${base()}/live/${encodeURIComponent(cfg.user)}/${encodeURIComponent(cfg.pass)}/${c.key}.${cfg.ext === 'm3u8' ? 'm3u8' : 'ts'}`; }
 
-function makeM3U(list, epgUrl) {
+function makeM3U(list, epgUrl, baseUrl) {
   const lines = [`#EXTM3U${epgUrl ? ` url-tvg="${epgUrl}" x-tvg-url="${epgUrl}"` : ''}`];
   for (const c of list) {
     const a = s => String(s || '').replace(/["\r\n]/g, ' ').trim();   // playlist attributes are plain text, not XML
-    lines.push(`#EXTINF:-1 tvg-id="${a(c.epg)}" tvg-chno="${c.num}" tvg-name="${a(c.name)}" tvg-logo="${a(c.logo)}" group-title="${a(c.group)}",${a(c.name)}`);
+    lines.push(`#EXTINF:-1 tvg-id="${a(c.epg)}" tvg-chno="${c.num}" tvg-name="${a(c.name)}" tvg-logo="${a(c.logoH && baseUrl ? `${baseUrl}/logo/${c.logoH}.png` : c.logo)}" group-title="${a(c.group)}",${a(c.name)}`);
     lines.push(streamUrl(c));
   }
   return lines.join('\n') + '\n';
@@ -235,15 +246,30 @@ async function writeGuide() {
   for (const [id, c] of want) {
     out.write(`<channel id="${xesc(id)}"><display-name>${xesc(c.name)}</display-name>${c.logo ? `<icon src="${xesc(c.logo)}"/>` : ''}</channel>\n`);
   }
-  let n = 0;
+  let n = 0; const keep = keeper();
   await walkXml(F.epgRaw, (tag, el) => {
     if (tag !== 'programme') return;
-    if (want.has(unesc(attr(el, 'channel')))) { out.write(el + '\n'); n++; }
+    if (want.has(unesc(attr(el, 'channel'))) && keep(el)) { out.write(el + '\n'); n++; }
   });
+  n += await X.writeProgrammes(want, out, keep);
   out.write('</tv>\n');
   await new Promise(r => out.end(r));
   fs.renameSync(F.epgOut + '.tmp', F.epgOut);
   log('guide programmes', n);
+}
+
+// Free guides for channels the provider has no listings for, then logos
+function needs() {
+  const cc = new Set(); let local = false;
+  for (const c of lineup.list) if (!c.guideOk || c.guideExt) { cc.add(c.country || 'uk'); if (c.country === 'us' && /\b[KW][A-Z]{2,3}\b/.test(String(c.rawName).toUpperCase())) local = true; }
+  return { cc, local };
+}
+async function extrasStep(force, only) {
+  const step = t => { state.step = t; };
+  try {
+    if (only !== 'logos') { const n = needs(); await X.updateGuides(cfg, n.cc, n.local, force, step); buildLineup(); }
+    if (only !== 'guides') { await X.updateLogoIndex(cfg, force, step); if (await X.cacheLogos(lineup.list, cfg, step)) buildLineup(); else buildLineup(); }
+  } catch (e) { log('extras', e.message); }
 }
 
 async function refresh(full) {
@@ -255,6 +281,7 @@ async function refresh(full) {
     if (full !== false) { await fetchGuide(); await readGuideChannels(); }
     state.step = 'Building your channel list';
     buildLineup();
+    await extrasStep(false);
     await writeGuide();
     cfg.lastRefresh = Date.now(); writeJSON(F.cfg, cfg);
     state.step = '';
@@ -274,7 +301,7 @@ function rebuildSoon() {
     if (!items.length) return;
     if (state.busy) { rebuildTimer = setTimeout(go, 3000); return; }
     state.busy = true;
-    try { await writeGuide(); } catch (e) { state.error = String(e.message || e); } finally { state.busy = false; state.step = ''; }
+    try { await writeGuide(); if (cfg.logos !== false && await X.cacheLogos(lineup.list, cfg, t => { state.step = t; })) buildLineup(); } catch (e) { state.error = String(e.message || e); } finally { state.busy = false; state.step = ''; }
   }, 2500);
 }
 
@@ -296,7 +323,7 @@ function pairCode(renew) {
 // ---------- smart tidy-ups ----------
 function guideProposals() {
   if (!lineup) return [];
-  const G = Object.entries(guide).map(([id, v]) => ({ id, name: v.name, k: world.nkey(v.name), ik: world.nkey(id.replace(/\.[a-z]{2,3}$/i, '')), cc: (id.match(/\.([a-z]{2})$/i) || [, ''])[1].toLowerCase() }));
+  const G = Object.entries(allGuide()).map(([id, v]) => ({ id, name: v.name, k: world.nkey(v.name), ik: world.nkey(id.replace(/^x:[^:]+:/, '').replace(/\.[a-z]{2,3}\d*$/i, '')), cc: v.cc !== undefined ? (v.cc === 'uk' ? 'uk' : v.cc) : (id.match(/\.([a-z]{2})$/i) || [, ''])[1].toLowerCase() }));
   const out = [];
   for (const c of lineup.list) {
     if (c.guideOk) continue;
@@ -378,6 +405,8 @@ function publicState() {
     server: cfg.server, user: cfg.user, hasPass: !!cfg.pass, region: cfg.region, quality: cfg.quality, ext: cfg.ext, refreshHours: cfg.refreshHours,
     token: cfg.token, lastRefresh: cfg.lastRefresh, busy: state.busy, step: state.step, error: state.error,
     counts: lineup ? { list: lineup.list.length, spare: lineup.spare.length, noGuide: lineup.list.filter(c => !c.guideOk).length, guide: Object.keys(guide).length, all: items.length } : null,
+    extGuide: cfg.extGuide !== false, usLocal: cfg.usLocal !== false, logos: cfg.logos !== false, logoExtra: cfg.logoExtra !== false, guideDays: +cfg.guideDays || 7, extraGuides: cfg.extraGuides || [],
+    guides: X.guideStatus(), logoInfo: X.logoStatus(lineup && lineup.list),
     version: lineup && lineup.version, regions: sky.UK_REGIONS, setupDone: !!cfg.setupDone || (!!cfg.server && !!lineup && !!cfg.lastRefresh),
     pair: { code: pairCode().code, until: pair.until },
     countries: countryState(),
@@ -390,13 +419,15 @@ const server = http.createServer(async (req, res) => {
     const p = u.pathname;
 
     // What the TVs load (needs the private key in the address)
+    const lg = p.match(/^\/list\/([^/]+)\/logo\/([0-9a-f]{16})\.png$/);
+    if (lg) { if (lg[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key'); return X.serveLogo(lg[2], res); }
     const m = p.match(/^\/list\/([^/]+)\/(playlist\.m3u|epg\.xml|version)$/);
     if (m) {
       if (m[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key');
       if (!lineup) return send(res, 503, 'text/plain', 'Not ready yet');
       const host = req.headers.host || `localhost:${PORT}`;
       if (m[2] === 'version') return json(res, { version: lineup.version, builtAt: lineup.builtAt, channels: lineup.list.length });
-      if (m[2] === 'playlist.m3u') return send(res, 200, 'audio/x-mpegurl; charset=utf-8', makeM3U(lineup.list, `http://${host}/list/${cfg.token}/epg.xml`), { 'X-Nebula-List-Version': lineup.version });
+      if (m[2] === 'playlist.m3u') return send(res, 200, 'audio/x-mpegurl; charset=utf-8', makeM3U(lineup.list, `http://${host}/list/${cfg.token}/epg.xml`, `http://${host}/list/${cfg.token}`), { 'X-Nebula-List-Version': lineup.version });
       if (!fs.existsSync(F.epgOut)) return send(res, 503, 'text/plain', 'Guide not ready yet');
       const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
       res.writeHead(200, Object.assign({ 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'no-store' }, gz ? { 'Content-Encoding': 'gzip' } : {}));
@@ -431,6 +462,9 @@ const server = http.createServer(async (req, res) => {
       if (b.newToken) cfg.token = crypto.randomBytes(9).toString('base64url');
       if (b.newCode) pairCode(true);
       if ('setupDone' in b) cfg.setupDone = !!b.setupDone;
+      for (const k of ['extGuide', 'usLocal', 'logos', 'logoExtra']) if (k in b) cfg[k] = !!b[k];
+      if ('guideDays' in b) cfg.guideDays = Math.max(1, Math.min(14, Math.round(+b.guideDays) || 7));
+      if (Array.isArray(b.extraGuides)) cfg.extraGuides = b.extraGuides.map(x => String(x).trim()).filter(x => /^https?:\/\/\S+$/i.test(x)).slice(0, 6);
       if (b.countries && typeof b.countries === 'object') {
         const cur = world.settings(cfg);
         for (const [k, v] of Object.entries(b.countries)) {
@@ -451,7 +485,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/refresh' && req.method === 'POST') { refresh(); return json(res, { ok: true }); }
     if (p === '/api/lineup') {
       if (!lineup) return json(res, { list: [], spare: [] });
-      return json(res, { list: lineup.list.map(c => ({ key: c.key, num: c.num, country: c.country || 'uk', dtv: c.dtv || 0, name: c.name, rawName: c.rawName, skyName: c.skyName, group: c.group, logo: c.logo, epg: c.epg, guideOk: c.guideOk, guideAuto: c.guideAuto, manual: c.manual, alts: (lineup.alts[c.num] || []).length, guideName: c.epg && guide[c.epg] ? guide[c.epg].name : '' })), spare: lineup.spare });
+      const GA = allGuide();
+      return json(res, { list: lineup.list.map(c => ({ key: c.key, num: c.num, country: c.country || 'uk', dtv: c.dtv || 0, name: c.name, rawName: c.rawName, skyName: c.skyName, group: c.group, logo: c.logoH ? `list/${cfg.token}/logo/${c.logoH}.png` : c.logo, epg: c.epg, guideOk: c.guideOk, guideAuto: c.guideAuto, guideExt: !!c.guideExt, manual: c.manual, alts: (lineup.alts[c.num] || []).length, guideName: c.epg && GA[c.epg] ? GA[c.epg].name + (c.guideExt ? ' (free guide)' : '') : '' })), spare: lineup.spare });
     }
     if (p === '/api/alts') {
       const n = +u.searchParams.get('num');
@@ -463,7 +498,7 @@ const server = http.createServer(async (req, res) => {
       const q = sky.key(u.searchParams.get('q') || '');
       const raw = (u.searchParams.get('q') || '').toLowerCase();
       const out = [];
-      for (const [id, v] of Object.entries(guide)) {
+      for (const [id, v] of Object.entries(allGuide())) {
         const k = sky.key(v.name);
         if (!q || k.includes(q) || id.toLowerCase().includes(raw) || v.name.toLowerCase().includes(raw)) { out.push({ id, name: v.name }); if (out.length >= 40) break; }
       }
@@ -484,7 +519,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/fix') return json(res, { guides: guideProposals(), dups: duplicates(), noGuide: lineup ? lineup.list.filter(c => !c.guideOk).length : 0 });
     if (p === '/api/applyguides' && req.method === 'POST') {
       const b = await body(req);
-      for (const x of b.items || []) if (x.key && x.epg && guide[x.epg]) edits[x.key] = Object.assign({}, edits[x.key], { epg: String(x.epg) });
+      const GA = allGuide();
+      for (const x of b.items || []) if (x.key && x.epg && GA[x.epg]) edits[x.key] = Object.assign({}, edits[x.key], { epg: String(x.epg) });
       writeJSON(F.edits, edits); rebuildSoon(); return json(res, { ok: true });
     }
     if (p === '/api/hide' && req.method === 'POST') {
@@ -522,6 +558,17 @@ const server = http.createServer(async (req, res) => {
       const nums = list.map(c => c.num).sort((a, b2) => a - b2);
       setNums(list.map((c, i) => [c.key, nums[i]]).filter(([k, n]) => by.get(k).num !== n));
       rebuildSoon(); return json(res, { ok: true });
+    }
+    if (p === '/api/extras' && req.method === 'POST') {   // fetch free guides / logos again now
+      const b = await body(req);
+      if (state.busy || !lineup) return json(res, { ok: false, msg: 'Busy, try again in a minute' });
+      state.busy = true;
+      (async () => { try { await extrasStep(true, b.what); await writeGuide(); } catch (e) { state.error = String(e.message || e); } finally { state.busy = false; state.step = ''; } })();
+      return json(res, { ok: true });
+    }
+    if (p === '/api/logos') {
+      const c = lineup && lineup.list.find(x => x.key === u.searchParams.get('key'));
+      return json(res, c ? X.candidates(c) : []);
     }
     if (p === '/api/suggest') {
       const c = items.find(x => x.key === u.searchParams.get('key'));
@@ -580,7 +627,7 @@ const server = http.createServer(async (req, res) => {
       if (!b.key) return json(res, { ok: false }, 400);
       const e = Object.assign({}, edits[b.key] || {});
       if ('num' in b) { if (b.num) e.num = +b.num; else delete e.num; }
-      for (const k of ['name', 'group', 'epg']) if (k in b) { if (b[k] === '' || b[k] === null) delete e[k]; else e[k] = String(b[k]); }
+      for (const k of ['name', 'group', 'epg', 'logo']) if (k in b) { if (b[k] === '' || b[k] === null) delete e[k]; else e[k] = String(b[k]); }
       if ('hidden' in b) { if (b.hidden) e.hidden = true; else delete e.hidden; }
       if (b.reset) { delete edits[b.key]; } else if (Object.keys(e).length) edits[b.key] = e; else delete edits[b.key];
       writeJSON(F.edits, edits);

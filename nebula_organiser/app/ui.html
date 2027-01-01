@@ -86,6 +86,9 @@ label.f input,label.f select{margin-top:4px}
 .pick div{padding:11px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14.5px}
 .pick div.on{background:#1B3B4F}
 .pick small{color:var(--muted)}
+.logos{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}
+.logos img{width:100%;aspect-ratio:16/10;object-fit:contain;background:#0B1A27;border:2px solid var(--line);border-radius:10px;padding:6px;cursor:pointer}
+.logos img.on{border-color:var(--teal)}
 .toast{position:fixed;left:50%;bottom:calc(var(--nav) + 16px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#E6F0F5;color:#08141F;padding:11px 16px;border-radius:14px;font-weight:700;font-size:14.5px;opacity:0;transition:.25s;pointer-events:none;z-index:90;display:flex;gap:14px;align-items:center;max-width:92vw}
 .toast.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
 .toast button{background:none;border:0;color:#0A8F7E;font:800 14.5px system-ui;cursor:pointer;padding:0}
@@ -218,6 +221,7 @@ function chSheet(c){
   const s=sheet(`<div class="row2" style="align-items:center;margin-bottom:10px"><img class="logo" style="flex:none;width:56px;height:40px" src="${esc(c.logo)}" onerror="this.style.visibility='hidden'"><div style="flex:5;min-width:0"><b style="font-size:17px">${c.num} · ${esc(c.name)}</b><div class="hint" style="margin:2px 0 0">From your provider: ${esc(c.rawName)}</div></div></div>
     <label class="f">Group<select id="s_g">${groupOptions(c.group)}</select></label>
     <label class="f">TV guide · <span class="${c.guideOk?'ok':'err'}">${c.guideOk?esc(c.guideName||c.epg)+(c.guideAuto?' (matched by name)':''):'none yet'}</span><input id="s_q" type="search" placeholder="Search the guide"></label><div class="pick" id="s_l"></div>
+    <label class="f" style="margin-top:12px">Logo<div class="logos" id="s_lg"><div class="hint">Loading…</div></div></label>
     ${c.alts>1?`<label class="f" style="margin-top:12px">Other versions from your provider<div class="pick" id="s_a"><div class="hint" style="padding:10px">Loading…</div></div></label>`:''}
     <div class="row2" style="margin-top:14px"><button class="btn red" id="s_rm">Remove</button><button class="btn ghost" id="s_reset">Undo my changes</button></div>`);
   s.querySelector('#s_g').onchange=async e=>{let g=e.target.value;if(g==='__new'){g=(prompt('Name for the new group')||'').trim();if(!g){e.target.value=c.group;return}}await api('api/move',{keys:[c.key],group:g});c.group=g;closeSheet();render();toast(`Moved to ${g}`);refreshSoon()};
@@ -227,6 +231,8 @@ function chSheet(c){
   let t;gq.oninput=()=>{clearTimeout(t);t=setTimeout(search,250)};search();
   if(c.alts>1)api('api/alts?num='+c.num).then(r=>{const el=s.querySelector('#s_a');el.innerHTML=r.map(a=>`<div data-k="${esc(a.key)}" class="${a.key===c.key?'on':''}">${a.key===c.key?'✓ ':''}${esc(a.name)} <small>${esc(a.group)}</small></div>`).join('');
     $$('[data-k]',el).forEach(x=>x.onclick=async()=>{if(x.dataset.k===c.key)return;await api('api/edit',{key:x.dataset.k,num:c.num,group:c.group});await api('api/edit',{key:c.key,num:'',hidden:true});closeSheet();toast('Switched version');refreshSoon(50)})});
+  api('api/logos?key='+encodeURIComponent(c.key)).then(r=>{const el=s.querySelector('#s_lg');el.innerHTML=r.length?r.map(u=>`<img src="${esc(u)}" data-u="${esc(u)}" loading="lazy" onerror="this.remove()">`).join(''):'<div class="hint">No other logos found</div>';
+    $$('img',el).forEach(i=>i.onclick=async()=>{await api('api/edit',{key:c.key,logo:i.dataset.u});$$('img',el).forEach(x=>x.classList.toggle('on',x===i));toast('Logo saved: it shows on the TV after the next update');refreshSoon(4000)})});
   s.querySelector('#s_rm').onclick=async()=>{await api('api/edit',{key:c.key,hidden:true});closeSheet();L.list=L.list.filter(x=>x!==c);render();toast(`Removed ${c.name}`,'Undo',async()=>{await api('api/edit',{key:c.key,hidden:false});refreshSoon(50)});refreshSoon()};
   s.querySelector('#s_reset').onclick=async()=>{await api('api/edit',{key:c.key,reset:true});closeSheet();toast('Back to how it was');refreshSoon(50)};
 }
@@ -266,9 +272,14 @@ async function renderTidy(m){
   m.innerHTML=`<div class="card"><h2>TV guide</h2>${FIX.noGuide?`<div class="hint">${FIX.noGuide} channel${FIX.noGuide===1?' has':'s have'} no guide. ${FIX.guides.length?`I found a likely match for ${FIX.guides.length}. Check them and tap <b>Use ticked</b>.`:'None has an obvious match in your provider\u2019s guide. Tap ⋯ on a channel in My list to search the guide yourself.'}</div>
     ${FIX.guides.map(x=>`<label class="item"><input type="checkbox" class="check" data-k="${esc(x.key)}" data-e="${esc(x.epg)}" ${x.sure?'checked':''}><div class="nm"><b>${x.num} · ${esc(x.name)}</b><small>→ ${esc(x.guideName)} <span style="opacity:.7">${esc(x.epg)}</span></small></div></label>`).join('')}
     ${FIX.guides.length?`<div class="row2" style="margin-top:10px"><button class="btn ghost" id="t_all">Tick all</button><button class="btn" id="t_use">Use ticked</button></div>`:''}`:'<div class="hint ok">Every channel has a guide.</div>'}</div>
+  <div class="card"><h2>Free guides and logos</h2><div class="hint">${(S.guides||[]).length?'Extra listings from: '+S.guides.map(g=>`${esc(g.id)} (${g.channels})${g.error?' ⚠':''}`).join(', '):'No extra guides needed yet.'}</div>
+    <div class="hint">Logos: ${S.logoInfo?`${S.logoInfo.found} better ones found, ${S.logoInfo.provider} from your provider, ${S.logoInfo.none} with none`:'not fetched yet'}.</div>
+    <div class="row2"><button class="btn ghost" id="t_eg">Get guides again</button><button class="btn ghost" id="t_el">Get logos again</button></div></div>
   <div class="card"><h2>Duplicates</h2>${FIX.dups.length?`<div class="hint">The same channel is in your list more than once.</div>${FIX.dups.map(d=>`<div class="item"><div class="nm"><b>${esc(d.keep.name)}</b><small>Keep ${d.keep.num}, remove ${d.drop.map(x=>x.num).join(', ')}</small></div></div>`).join('')}<button class="btn" id="t_dup" style="width:100%;margin-top:10px">Remove ${FIX.dups.reduce((a,d)=>a+d.drop.length,0)} copies</button>`:'<div class="hint ok">No duplicates.</div>'}</div>
   <div class="card"><h2>Renumber a group</h2><div class="hint">Give a group's channels numbers in a row, skipping any that other channels use.</div>
     <label class="f">Group<select id="t_g">${G.filter(g=>g.count).map(g=>`<option>${esc(g.name)}</option>`).join('')}</select></label><div class="row2"><input id="t_s" inputmode="numeric" placeholder="Start at, e.g. 850"><button class="btn" id="t_rn" style="flex:none">Renumber</button></div></div>`;
+  $('#t_eg').onclick=async()=>{const r=await api('api/extras',{what:'guides'});toast(r.ok?'Getting the free guides: this can take a few minutes':r.msg);busyWas=true;loadState()};
+  $('#t_el').onclick=async()=>{const r=await api('api/extras',{what:'logos'});toast(r.ok?'Getting logos':r.msg);busyWas=true;loadState()};
   if($('#t_all'))$('#t_all').onclick=()=>$$('.check',m).forEach(c=>c.checked=true);
   if($('#t_use'))$('#t_use').onclick=async()=>{const items=$$('.check',m).filter(c=>c.checked).map(c=>({key:c.dataset.k,epg:c.dataset.e}));if(!items.length)return toast('Tick some first');await api('api/applyguides',{items});FIX=null;toast(`Guides set for ${items.length}`);await loadAll();render()};
   if($('#t_dup'))$('#t_dup').onclick=async()=>{const keys=FIX.dups.flatMap(d=>d.drop.map(x=>x.key));await api('api/hide',{keys});FIX=null;toast(`Removed ${keys.length}`,'Undo',async()=>{for(const k of keys)await api('api/edit',{key:k,hidden:false});FIX=null;refreshSoon(50)});await loadAll();render()};
@@ -285,6 +296,14 @@ function renderSet(m){
     <div class="code">${esc((S.pair&&S.pair.code||'').replace(/(\d{3})(\d{3})/,'$1 $2'))}</div><div class="hint" style="text-align:center">Address: <b>${esc(location.hostname)}</b> at home, or your Tailscale address (100.…) away. The code changes every 15 minutes.</div>
     <button class="btn ghost" id="x_code" style="width:100%">New code</button></div>
   <div class="card"><h2>Countries</h2><div class="hint">Sky stops at 999, so other countries sit above it and never clash.</div>${countriesHtml()}<button class="btn" id="x_cs" style="width:100%;margin-top:10px">Save countries</button></div>
+  <div class="card"><h2>Guide and logos</h2><div class="hint">Done here on Home Assistant, so the TVs only load a small guide and small logos.</div>
+    <label class="sw"><input type="checkbox" id="x_eg" ${S.extGuide?'checked':''}> Fill in missing listings from free guides (epgshare01)</label>
+    <label class="sw"><input type="checkbox" id="x_ul" ${S.usLocal?'checked':''}> US local stations (EPGTalk)</label>
+    <label class="f">Your own extra guide links (XMLTV, one per line)<textarea id="x_xg" rows="2" placeholder="https://…/guide.xml.gz">${esc((S.extraGuides||[]).join('\n'))}</textarea></label>
+    <label class="f">Days of listings to send to the TVs<select id="x_gd">${[2,3,5,7,10,14].map(d=>`<option value="${d}" ${+S.guideDays===d?'selected':''}>${d} days</option>`).join('')}</select></label>
+    <label class="sw"><input type="checkbox" id="x_lg" ${S.logos?'checked':''}> Find better logos (tv-logos)</label>
+    <label class="sw"><input type="checkbox" id="x_lx" ${S.logoExtra?'checked':''}> Also use the extra logo list (iptv-org)</label>
+    <button class="btn" id="x_gs" style="width:100%;margin-top:6px">Save</button></div>
   <div class="card"><h2>Provider and picture</h2>
     <label class="f">Server<input id="x_sv" value="${esc(S.server)}" placeholder="http://example.com:8080" autocapitalize="off"></label>
     <div class="row2"><label class="f">Username<input id="x_us" value="${esc(S.user)}" autocomplete="off" autocapitalize="off"></label><label class="f">Password<input id="x_pw" type="password" placeholder="${S.hasPass?'Saved':''}" autocomplete="off"></label></div>
@@ -293,6 +312,7 @@ function renderSet(m){
     <div class="row2"><button class="btn ghost" id="x_test">Check login</button><button class="btn" id="x_save">Save and refresh</button></div><div class="hint" id="x_msg"></div></div>
   <div class="card"><h2>Links</h2><div class="hint">Only needed if you add a playlist by hand.</div><div class="link">${esc(home)}/playlist.m3u</div><div class="link">${esc(home)}/epg.xml</div><button class="btn red" id="x_key" style="width:100%">Make a new private key</button></div>
   <button class="btn ghost" id="x_wiz" style="width:100%;margin-bottom:14px">Run the setup wizard again</button>`;
+  $('#x_gs').onclick=async()=>{await api('api/config',{extGuide:$('#x_eg').checked,usLocal:$('#x_ul').checked,logos:$('#x_lg').checked,logoExtra:$('#x_lx').checked,guideDays:+$('#x_gd').value,extraGuides:$('#x_xg').value.split(/\s+/).filter(Boolean)});const r=await api('api/extras',{});toast(r.ok?'Saved: updating the guide and logos':'Saved');busyWas=true;loadState()};
   $('#x_code').onclick=async()=>{await api('api/config',{newCode:true});await loadState();render()};
   $('#x_cs').onclick=async()=>{const o=readCountries(m),e=checkCountries(o);if(e)return toast(e);await api('api/config',{countries:o});toast('Saved, rebuilding');refreshSoon(800)};
   const creds=()=>({server:$('#x_sv').value.trim(),user:$('#x_us').value.trim(),pass:$('#x_pw').value});
