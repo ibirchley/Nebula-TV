@@ -20,6 +20,7 @@ const F = {
   cfg: path.join(DATA, 'organiser.json'),
   edits: path.join(DATA, 'edits.json'),
   groups: path.join(DATA, 'groups.json'),
+  vod: path.join(CACHE, 'vod_categories.json'),
   items: path.join(CACHE, 'channels.json'),
   guide: path.join(CACHE, 'guide_channels.json'),
   epgRaw: path.join(CACHE, 'epg_raw.xml'),
@@ -66,6 +67,44 @@ async function fetchChannels() {
   })).filter(c => c.name);
   writeJSON(F.items, items);
   log('channels', items.length);
+}
+
+// ---------- films and series: only the categories (the TVs load the titles straight from the provider) ----------
+let vod = readJSON(F.vod, { cats: [], t: 0 });
+const ADULT = /\b(xxx|adult|adults|18\+|porn|erotic|for adults)\b/i;
+async function fetchVod() {
+  state.step = 'Getting film and series categories';
+  const safe = a => getJSON(a).then(r => Array.isArray(r) ? r : []).catch(() => []);
+  const [vc, vs, sc, ss] = await Promise.all(['get_vod_categories', 'get_vod_streams', 'get_series_categories', 'get_series'].map(safe));
+  const count = list => { const m = {}; for (const x of list) { const k = String(x.category_id); m[k] = (m[k] || 0) + 1; } return m; };
+  const vn = count(vs), sn = count(ss), cats = [];
+  for (const [kind, list, n] of [['movie', vc, vn], ['series', sc, sn]]) for (const c of list) {
+    const name = String(c.category_name || '').trim(); if (!name) continue;
+    cats.push({ kind, name, count: n[String(c.category_id)] || 0, country: world.country({ name: '', group: name }) || '', adult: ADULT.test(name) });
+  }
+  vod = { cats, t: Date.now(), movies: vs.length, series: ss.length };
+  writeJSON(F.vod, vod); log('films', vs.length, 'series', ss.length, 'categories', cats.length);
+}
+const vodCfg = () => Object.assign({ hidden: null, renames: {}, order: [], tidy: true }, cfg.vod || {});
+const ENGLISH = new Set(['uk', 'us', 'ie', 'ca', 'au', 'nz', 'za', '']);
+function vodState() {
+  const v = vodCfg();
+  const hidden = new Set(v.hidden || vod.cats.filter(c => c.adult || !ENGLISH.has(c.country)).map(c => c.kind + '|' + c.name));   // first time: English-speaking, no adult
+  const tidyName = c => {
+    let t = world.clean(c.name).replace(/^\s*[\[(]?\s*(en|eng|english|vod|4k|uhd|fhd|hd)\s*[\])|:\-]+\s*/i, '').replace(/[|:]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!t) return c.name;
+    if (t === t.toUpperCase()) t = t.toLowerCase().replace(/\b[a-z]/g, x => x.toUpperCase()).replace(/\b(Tv|Uk|Usa|Us|Hd|4k|Bbc|Itv|Hbo|Amc)\b/g, x => x.toUpperCase());
+    const cn = c.country && c.country !== 'uk' ? (world.COUNTRIES[c.country] || [c.country.toUpperCase()])[0] : '';
+    return cn && !t.toLowerCase().startsWith(cn.toLowerCase()) ? cn + ' · ' + t : t;
+  };
+  const oi = k => { const i = v.order.indexOf(k); return i < 0 ? 1e6 : i; };
+  return vod.cats.map((c, i) => { const k = c.kind + '|' + c.name; return Object.assign({}, c, { key: k, shown: !hidden.has(k), label: v.renames[k] || (v.tidy ? tidyName(c) : c.name), i }); })
+    .sort((a, b) => oi(a.key) - oi(b.key) || a.i - b.i);
+}
+function vodOut() {   // what Nebula needs: the provider login plus which categories to show, their names and order
+  const st = vodState();
+  return { v: 1, provider: { server: cfg.server, user: cfg.user, pass: cfg.pass, format: cfg.ext === 'm3u8' ? 'm3u8' : 'ts' },
+    hidden: st.filter(c => !c.shown).map(c => c.key), renames: Object.fromEntries(st.filter(c => c.label !== c.name).map(c => [c.key, c.label])), order: st.filter(c => c.shown).map(c => c.key) };
 }
 
 async function fetchGuide() {
@@ -124,7 +163,7 @@ const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;
 const xesc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const X = require('./extras')({ CACHE, DATA, log, walkXml, attr, unesc });
 const P = require('./push')({ CACHE, DATA, log });
-const pushCtx = () => ({ lineup, makeM3U, logoFile: h => path.join(DATA, 'logos', h), epgOut: F.epgOut });
+const pushCtx = () => ({ lineup, makeM3U, logoFile: h => path.join(DATA, 'logos', h), epgOut: F.epgOut, org: vod.cats.length ? vodOut() : null });
 const pushAll = ms => { if ((cfg.tvs || []).length && lineup) P.soon(cfg.tvs, pushCtx, ms); };
 setInterval(() => { for (const tv of cfg.tvs || []) { const st = P.status[tv.id]; if (tv.on !== false && lineup && (!st || (!st.ok && !st.busy))) P.send(tv, pushCtx(), false); } }, 20 * 60e3);
 const allGuide = () => Object.assign({}, X.channels(), guide);
@@ -283,7 +322,7 @@ async function refresh(full) {
   state.busy = true; state.error = '';
   try {
     await fetchChannels();
-    if (full !== false) { await fetchGuide(); await readGuideChannels(); }
+    if (full !== false) { await fetchVod(); await fetchGuide(); await readGuideChannels(); }
     state.step = 'Building your channel list';
     buildLineup();
     await extrasStep(false);
@@ -427,6 +466,8 @@ const server = http.createServer(async (req, res) => {
     // What the TVs load (needs the private key in the address)
     const lg = p.match(/^\/list\/([^/]+)\/logo\/([0-9a-f]{16})\.png$/);
     if (lg) { if (lg[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key'); return X.serveLogo(lg[2], res); }
+    const oj = p.match(/^\/list\/([^/]+)\/org\.json$/);
+    if (oj) { if (oj[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key'); return json(res, vod.cats.length ? vodOut() : {}); }
     const m = p.match(/^\/list\/([^/]+)\/(playlist\.m3u|epg\.xml|version)$/);
     if (m) {
       if (m[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key');
@@ -572,6 +613,24 @@ const server = http.createServer(async (req, res) => {
       (async () => { try { await extrasStep(true, b.what); await writeGuide(); } catch (e) { state.error = String(e.message || e); } finally { state.busy = false; state.step = ''; } })();
       return json(res, { ok: true });
     }
+    if (p === '/api/vod') {
+      if (req.method === 'POST') {
+        const b = await body(req), v = vodCfg(), st = vodState();
+        let hidden = new Set(st.filter(c => !c.shown).map(c => c.key));
+        for (const k of b.hide || []) hidden.add(k);
+        for (const k of b.show || []) hidden.delete(k);
+        if (b.preset === 'english') hidden = new Set(st.filter(c => c.adult || !ENGLISH.has(c.country)).map(c => c.key));
+        if (b.preset === 'noadult') for (const c of st) if (c.adult) hidden.add(c.key);
+        if (b.preset === 'all') hidden = new Set(st.filter(c => c.adult).map(c => c.key));
+        if (b.preset === 'none') hidden = new Set(st.map(c => c.key));
+        if (b.rename && b.rename.key) { const l = String(b.rename.label || '').trim().slice(0, 60); if (l) v.renames[b.rename.key] = l; else delete v.renames[b.rename.key]; }
+        if ('tidy' in b) v.tidy = !!b.tidy;
+        if (Array.isArray(b.order)) { const rest = v.order.filter(k => !b.order.includes(k)); v.order = [...b.order.map(String), ...rest]; }
+        v.hidden = [...hidden]; cfg.vod = v; writeJSON(F.cfg, cfg);
+        pushAll(1500);
+      }
+      return json(res, { cats: vodState(), movies: vod.movies || 0, series: vod.series || 0, t: vod.t, tidy: vodCfg().tidy });
+    }
     if (p === '/api/tvs' && req.method === 'POST') {   // TVs the list is sent to
       const b = await body(req); cfg.tvs = cfg.tvs || [];
       if (b.add) {
@@ -664,6 +723,15 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => log(`Nebula Organiser on port ${PORT}`));
+
+// Straight after an update: fetch logos, free guides and film categories if they've never been fetched
+setTimeout(async () => {
+  if (state.busy || !lineup || !cfg.server) return;
+  const li = X.logoStatus(lineup.list), needLogos = cfg.logos !== false && !li.tl, needGuides = cfg.extGuide !== false && !X.guideStatus().length && lineup.list.some(c => !c.guideOk), needVod = !vod.t;
+  if (!needLogos && !needGuides && !needVod) return;
+  state.busy = true;
+  try { if (needVod) await fetchVod(); if (needLogos || needGuides) await extrasStep(false); await writeGuide(); } catch (e) { log('catch-up', e.message); } finally { state.busy = false; state.step = ''; }
+}, 12000);
 
 // Keep the list fresh
 setInterval(() => { if (cfg.server && Date.now() - (cfg.lastRefresh || 0) > cfg.refreshHours * 3600e3) refresh(); }, 10 * 60e3);

@@ -20,7 +20,7 @@ module.exports = function ({ CACHE, DATA, log }) {
   const put = (tv, f, body, done) => req(tv, 'POST', `/org/put?ck=${encodeURIComponent(tv.key)}&f=${encodeURIComponent(f)}${done ? '&done=1' : ''}`, body, 120000);
 
   /** lineup: {list, version}; makeM3U(list, epgUrl, logoBase); logoFile(hash) -> path; epgOut: guide file */
-  async function send(tv, { lineup, makeM3U, logoFile, epgOut }, force) {
+  async function send(tv, { lineup, makeM3U, logoFile, epgOut, org }, force) {
     const st = status[tv.id] = Object.assign(status[tv.id] || {}, { busy: true });
     try {
       const have = JSON.parse(await req(tv, 'GET', `/org/have?ck=${encodeURIComponent(tv.key)}`));
@@ -38,8 +38,11 @@ module.exports = function ({ CACHE, DATA, log }) {
         if (!fs.existsSync(gzFile) || fs.statSync(gzFile).mtimeMs < gm) fs.writeFileSync(gzFile, zlib.gzipSync(fs.readFileSync(epgOut), { level: 6 }));
         await put(tv, 'epg.xml.gz', fs.readFileSync(gzFile)); st.guideAt = gm;
       }
+      // which film and series categories to show (Nebula loads those straight from the provider)
+      const oj = org ? Buffer.from(JSON.stringify(org)) : null;
+      if (oj && (force || st.org !== oj.toString())) { await put(tv, 'org.json', oj); st.org = oj.toString(); st.orgNew = true; }
       // the list last, which tells Nebula to load everything
-      if (force || st.version !== lineup.version || sent) {
+      if (force || st.version !== lineup.version || sent || st.orgNew) { st.orgNew = false;
         const m3u = makeM3U(lineup.list, base + '/epg.xml.gz', base);
         await put(tv, 'playlist.m3u', Buffer.from(m3u, 'utf8'), true); st.version = lineup.version;
       }

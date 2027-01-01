@@ -32,3 +32,7 @@ Your provider login stays inside this add-on. The TV links carry a private key; 
 ## A TV with a VPN on it
 
 If a TV can't reach Home Assistant (for example Surfshark routes Nebula through the VPN), add it under **Setup → Send to TVs** with its address and Nebula's control key. Home Assistant then sends the list, guide and logos to Nebula, and Nebula adds the playlist by itself. It's sent again whenever something changes. Needs Nebula TV build 295 or later, opened at least once since the TV started.
+
+## Films and series
+
+The **Films** tab lists your provider's film and series categories. Tick the ones to show on the TV, tap a name to rename it, and drag to set the order; *English-speaking only*, *Hide adult* and *Tidy names* do it in one tap. Nebula (build 296 or later) loads the films and series straight from your provider with those choices, and hides that login's live channels because your organised list has them.

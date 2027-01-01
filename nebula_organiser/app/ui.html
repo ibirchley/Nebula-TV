@@ -86,6 +86,8 @@ label.f input,label.f select{margin-top:4px}
 .pick div{padding:11px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14.5px}
 .pick div.on{background:#1B3B4F}
 .pick small{color:var(--muted)}
+.ch.v{grid-template-columns:34px 34px 1fr auto}
+.ch.v.off .nm b{color:var(--muted);text-decoration:line-through}
 .logos{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}
 .logos img{width:100%;aspect-ratio:16/10;object-fit:contain;background:#0B1A27;border:2px solid var(--line);border-radius:10px;padding:6px;cursor:pointer}
 .logos img.on{border-color:var(--teal)}
@@ -107,6 +109,7 @@ label.f input,label.f select{margin-top:4px}
 <nav id="nav">
   <button data-t="list" class="on"><i>☰</i>My list</button>
   <button data-t="add"><i>＋</i>Add</button>
+  <button data-t="vod"><i>🎬</i>Films</button>
   <button data-t="tidy"><i>✦</i><span>Tidy up<span class="badge" id="tbadge" hidden></span></span></button>
   <button data-t="set"><i>⚙</i>Setup</button>
 </nav>
@@ -127,7 +130,7 @@ async function loadState(){S=await api('api/state');const st=$('#status');st.cla
   st.textContent=S.busy?(S.step||'Working')+'…':S.error?S.error:S.counts?`${S.counts.list} channels · ${S.counts.list-S.counts.noGuide} with a guide · updated ${ago(S.lastRefresh)}`:'Not set up yet';
   $('#refresh').disabled=S.busy;const b=$('#tbadge');if(S.counts&&S.counts.noGuide){b.hidden=false;b.textContent=S.counts.noGuide}else b.hidden=true}
 async function loadAll(){const r=await Promise.all([api('api/lineup'),api('api/groups'),loadState()]);L=r[0];G=r[1]}
-let busyWas=false;setInterval(async()=>{await loadState();if(busyWas&&!S.busy){await loadAll();FIX=null;PG=null;if(!dragging&&!editing)render()}if(W.step===3)wizRender();busyWas=S.busy},3000);
+let busyWas=false;setInterval(async()=>{await loadState();if(busyWas&&!S.busy){await loadAll();FIX=null;PG=null;V=null;if(!dragging&&!editing)render()}if(W.step===3)wizRender();busyWas=S.busy},3000);
 $$('#nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));window.scrollTo(0,0);render()});
 $('#refresh').onclick=async()=>{await api('api/refresh',{});busyWas=true;toast('Refreshing from your provider');loadState()};
 let soon;const refreshSoon=(ms)=>{clearTimeout(soon);soon=setTimeout(async()=>{await loadAll();FIX=null;if(!dragging&&!editing)render()},ms||400)};
@@ -186,7 +189,7 @@ let dragging=null;
 function dragStart(e,h){
   if(e.button>0)return;e.preventDefault();
   const isG=!!h.dataset.gh,el=isG?h.closest('.sec'):h.closest('.ch');const r=el.getBoundingClientRect();
-  const from=isG?null:el.closest('.sec').dataset.g;
+  const from=isG?null:el.closest('.sec').dataset.g||null;
   const ghost=el.cloneNode(true);ghost.classList.add('ghost-row');ghost.style.cssText+=`;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${isG?Math.min(r.height,56):r.height}px;overflow:hidden`;
   document.body.appendChild(ghost);el.classList.add('dragging');
   dragging={isG,el,ghost,dy:e.clientY-r.top,y:e.clientY,from};
@@ -205,7 +208,9 @@ function place(x,y){const d=dragging;d.ghost.style.display='none';const t=docume
   if(sec&&t.closest('.gh')){sec.classList.add('drop-into');const chs=sec.querySelector('.chs');const hint=chs.querySelector('.hint');if(hint)hint.remove();if(sec.classList.contains('shut'))chs.appendChild(d.el);else chs.insertBefore(d.el,chs.firstChild)}}
 async function dragEnd(){const d=dragging;d.ghost.remove();d.el.classList.remove('dragging');$$('.drop-into').forEach(s=>s.classList.remove('drop-into'));dragging=null;
   if(d.isG){const order=$$('.sec[data-g]').map(s=>s.dataset.g);for(const g of G)if(!order.includes(g.name))order.push(g.name);G=await api('api/groups',{order});render();toast('Group order saved');refreshSoon();return}
-  const sec=d.el.closest('.sec'),to=sec.dataset.g,key=d.el.dataset.k,c=byKey(key);
+  const sec=d.el.closest('.sec');
+  if(sec.dataset.vk){const order=$$('.ch',sec).map(r=>r.dataset.k);V=await api('api/vod',{order});render();toast('Order saved: sent to your TVs');return}
+  const to=sec.dataset.g,key=d.el.dataset.k,c=byKey(key);
   if(to!==d.from){await api('api/move',{keys:[key],group:to});c.group=to;render();toast(`Moved ${c.name} to ${to}`,'Undo',async()=>{await api('api/move',{keys:[key],group:d.from});refreshSoon(50)});refreshSoon();return}
   const keys=$$('.ch',sec).map(r=>r.dataset.k);const list=keys.map(byKey);const nums=list.map(x=>x.num).sort((a,b)=>a-b);
   if(list.every((x,i)=>x.num===nums[i]))return render();
@@ -264,6 +269,30 @@ async function renderAdd(m){
   $$('[data-add]',m).forEach(b=>b.onclick=async()=>{b.disabled=true;const k=b.dataset.add;const sg=await api('api/suggest?key='+encodeURIComponent(k));if(!sg.num){b.disabled=false;toast('No free number there: add it from My list');return}
     const it=(L.spare.find(x=>x.key===k)||{});await api('api/edit',{key:k,num:sg.num,hidden:false});b.textContent='✓ '+sg.num;PG=null;PGC={};
     toast(`Added ${it.name||''} at ${sg.num}`,'Undo',async()=>{await api('api/edit',{key:k,reset:true});PG=null;PGC={};await loadAll();render()});await loadAll()});
+}
+
+// ---------- Films & series ----------
+let V=null,vkind='movie',vq='';
+async function renderVod(m){
+  if(!V){m.innerHTML='<div class="spin"></div>';V=await api('api/vod')}
+  if(!V.cats.length){m.innerHTML=`<div class="empty">No film or series categories yet. They're fetched with the next refresh.<br><br><button class="btn" id="v_r">Refresh now</button></div>`;$('#v_r').onclick=async()=>{await api('api/refresh',{});busyWas=true;V=null;toast('Refreshing')};return}
+  const list=V.cats.filter(c=>c.kind===vkind&&(!vq||(c.name+' '+c.label).toLowerCase().includes(vq)));
+  const shown=V.cats.filter(c=>c.kind===vkind&&c.shown);
+  m.innerHTML=`<div class="card"><div class="hint" style="margin:0">${V.movies.toLocaleString()} films and ${V.series.toLocaleString()} series at your provider. Nebula loads them straight from the provider; here you choose which categories show on the TV, what they're called and their order.</div></div>
+  <div class="chips"><button class="chip${vkind==='movie'?' on':''}" data-k="movie">Films</button><button class="chip${vkind==='series'?' on':''}" data-k="series">Series</button></div>
+  <div class="chips"><button class="chip" data-p="english">English-speaking only</button><button class="chip" data-p="noadult">Hide adult</button><button class="chip" data-p="all">Show all</button><button class="chip" data-p="none">Hide all</button><label class="chip" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="v_t" ${V.tidy?'checked':''} style="width:16px;height:16px;accent-color:var(--teal)"> Tidy names</label></div>
+  <div class="search"><input id="vq" type="search" placeholder="Search categories" value="${esc(vq)}"></div>
+  <div class="hint">${shown.length} of ${V.cats.filter(c=>c.kind===vkind).length} categories showing. Tick to show, tap a name to rename it, drag ⠿ to set the order.</div>
+  <div class="sec" data-vk="${vkind}"><div class="chs" style="border:0">${list.map(c=>`<div class="ch v${c.shown?'':' off'}" data-k="${esc(c.key)}">${vq?'<span></span>':'<div class="handle">⠿</div>'}<input type="checkbox" class="check" ${c.shown?'checked':''}><div class="nm"><b data-e="1">${esc(c.label)}</b><small>${c.label!==c.name?esc(c.name)+' · ':''}${c.count.toLocaleString()} ${vkind==='movie'?(c.count===1?'film':'films'):'series'}${c.country&&c.country!=='uk'?` · ${esc(CN(c.country))}`:''}${c.adult?' · adult':''}</small></div><span></span></div>`).join('')||'<div class="empty">Nothing matches</div>'}</div></div>`;
+  const set=async b=>{V=await api('api/vod',b);render();toast('Saved: sent to your TVs')};
+  $$('[data-k]',m).forEach(b=>{if(b.classList.contains('chip'))b.onclick=()=>{vkind=b.dataset.k;render()}});
+  $$('[data-p]',m).forEach(b=>b.onclick=()=>set({preset:b.dataset.p}));
+  $('#v_t').onchange=e=>set({tidy:e.target.checked});
+  const vi=$('#vq');vi.oninput=()=>{vq=vi.value.toLowerCase().trim();const p=vi.selectionStart;render();const n=$('#vq');n.focus();try{n.setSelectionRange(p,p)}catch{}};
+  $$('.ch.v',m).forEach(r=>{const c=V.cats.find(x=>x.key===r.dataset.k);
+    r.querySelector('.check').onchange=e=>set(e.target.checked?{show:[c.key]}:{hide:[c.key]});
+    r.querySelector('[data-e]').onclick=()=>{const v=prompt('Name on the TV (leave empty for the usual name)',c.label);if(v===null)return;set({rename:{key:c.key,label:v.trim()===c.name?'':v.trim()}})}});
+  $$('.handle',m).forEach(h=>h.addEventListener('pointerdown',e=>dragStart(e,h)));
 }
 
 // ---------- Tidy up ----------
@@ -330,7 +359,7 @@ function renderSet(m){
   $('#x_wiz').onclick=()=>wizOpen();
 }
 
-function render(){const m=$('#main');if(tab==='list')renderList(m);else if(tab==='add')renderAdd(m);else if(tab==='tidy')renderTidy(m);else renderSet(m)}
+function render(){const m=$('#main');if(tab==='list')renderList(m);else if(tab==='add')renderAdd(m);else if(tab==='vod')renderVod(m);else if(tab==='tidy')renderTidy(m);else renderSet(m)}
 
 // ---------- first-run wizard ----------
 const W={step:0};
