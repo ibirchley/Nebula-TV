@@ -21,6 +21,7 @@ const F = {
   edits: path.join(DATA, 'edits.json'),
   groups: path.join(DATA, 'groups.json'),
   vod: path.join(CACHE, 'vod_categories.json'),
+  dead: path.join(CACHE, 'channel_check.json'),
   items: path.join(CACHE, 'channels.json'),
   guide: path.join(CACHE, 'guide_channels.json'),
   epgRaw: path.join(CACHE, 'epg_raw.xml'),
@@ -163,6 +164,23 @@ const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;
 const xesc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const X = require('./extras')({ CACHE, DATA, log, walkXml, attr, unesc });
 const P = require('./push')({ CACHE, DATA, log });
+const C = require('./check')({ log });
+Object.assign(C.st, readJSON(F.dead, {}), { running: false });
+async function runCheck() {
+  if (!lineup || C.st.running) return;
+  const byKey = new Map(items.map(c => [c.key, c]));
+  const dead = await C.run({
+    list: lineup.list,
+    alts: c => ((lineup.alts[c.num] || []).filter(k => k !== c.key)).map(k => byKey.get(k)).filter(Boolean),
+    url: streamUrl,
+    account: async () => { const j = await getJSON(''); const u = (j && j.user_info) || {}; return { max: +u.max_connections || 0, active: +u.active_cons || 0 }; },
+  });
+  const keep = ({ t, ok, bad, swapped, none, dead, msg, blocked }) => ({ t, ok, bad, swapped, none, dead, msg, blocked });
+  writeJSON(F.dead, keep(C.st));
+  if (dead) { rebuildSoon(); }
+}
+// Every night at about 4 am (Home Assistant's time zone)
+setInterval(() => { if (cfg.check !== false && lineup && !C.st.running && !state.busy && new Date().getHours() === (+cfg.checkHour || 4) && Date.now() - (C.st.t || 0) > 20 * 3600e3) runCheck(); }, 10 * 60e3);
 const pushCtx = () => ({ lineup, makeM3U, logoFile: h => path.join(DATA, 'logos', h), epgOut: F.epgOut, org: vod.cats.length ? vodOut() : null });
 const pushAll = ms => { if ((cfg.tvs || []).length && lineup) P.soon(cfg.tvs, pushCtx, ms); };
 setInterval(() => { for (const tv of cfg.tvs || []) { const st = P.status[tv.id]; if (tv.on !== false && lineup && (!st || (!st.ok && !st.busy))) P.send(tv, pushCtx(), false); } }, 20 * 60e3);
@@ -215,9 +233,10 @@ function buildLineup() {
     else if (!c._cc || c._cc === 'uk') for (const [n] of sky.match(c, cfg.region || 'wm')) blocked.add(n);
   }
   for (const e of Object.values(edits)) if (e.num) blocked.delete(+e.num);
-  const s1 = sky.build(home, Object.assign({}, cfg, { blocked }), edits, guideIds);
+  const deadSet = new Set(Object.keys(C.st.dead || {}));
+  const s1 = sky.build(home, Object.assign({}, cfg, { blocked, dead: deadSet }), edits, guideIds);
   const used = new Set([...s1.lineup.map(c => c.num), ...blocked]);
-  const s2 = world.build(away, cfg, edits, guideIds, used);
+  const s2 = world.build(away, Object.assign({}, cfg, { dead: deadSet }), edits, guideIds, used);
   // A channel you gave a new number keeps its own name and group (not the ones that go with that number)
   const D = world.dtv(), SI = sky.index(), orig = new Map(items.map(c => [c.key, c]));
   for (const c of s1.lineup) {
@@ -251,6 +270,7 @@ function buildLineup() {
     c.guideOk = !!(c.epg && GA[c.epg]);
     c.logoH = cfg.logos === false ? '' : X.logoFor(c.key);
     c.logoPick = e.logo || '';
+    c.dead = deadSet.has(c.key);
   }
   // Playlist order: your group order first, then by number inside each group
   const gi = g => { const i = groups.order.indexOf(g); return i < 0 ? 1e6 : i; };
@@ -273,6 +293,7 @@ function streamUrl(c) { return `${base()}/live/${encodeURIComponent(cfg.user)}/$
 function makeM3U(list, epgUrl, baseUrl) {
   const lines = [`#EXTM3U${epgUrl ? ` url-tvg="${epgUrl}" x-tvg-url="${epgUrl}"` : ''}`];
   for (const c of list) {
+    if (c.dead && cfg.hideDead) continue;
     const a = s => String(s || '').replace(/["\r\n]/g, ' ').trim();   // playlist attributes are plain text, not XML
     lines.push(`#EXTINF:-1 tvg-id="${a(c.epg)}" tvg-chno="${c.num}" tvg-name="${a(c.name)}" tvg-logo="${a(c.logoH && baseUrl ? `${baseUrl}/logo/${c.logoH}.png` : c.logo)}" group-title="${a(c.group)}",${a(c.name)}`);
     lines.push(streamUrl(c));
@@ -450,6 +471,7 @@ function publicState() {
     token: cfg.token, lastRefresh: cfg.lastRefresh, busy: state.busy, step: state.step, error: state.error,
     counts: lineup ? { list: lineup.list.length, spare: lineup.spare.length, noGuide: lineup.list.filter(c => !c.guideOk).length, guide: Object.keys(guide).length, all: items.length } : null,
     extGuide: cfg.extGuide !== false, usLocal: cfg.usLocal !== false, logos: cfg.logos !== false, logoExtra: cfg.logoExtra !== false, guideDays: +cfg.guideDays || 7, extraGuides: cfg.extraGuides || [],
+    check: { on: cfg.check !== false, hideDead: !!cfg.hideDead, running: C.st.running, done: C.st.done, total: C.st.total, msg: C.st.msg, t: C.st.t || 0, ok: C.st.ok || 0, swapped: C.st.swapped || 0, none: C.st.none || 0, blocked: !!C.st.blocked },
     tvs: (cfg.tvs || []).map(t => ({ id: t.id, name: t.name, ip: t.ip, on: t.on !== false, status: P.status[t.id] || null })),
     guides: X.guideStatus(), logoInfo: X.logoStatus(lineup && lineup.list),
     version: lineup && lineup.version, regions: sky.UK_REGIONS, setupDone: !!cfg.setupDone || (!!cfg.server && !!lineup && !!cfg.lastRefresh),
@@ -509,6 +531,7 @@ const server = http.createServer(async (req, res) => {
       if (b.newToken) cfg.token = crypto.randomBytes(9).toString('base64url');
       if (b.newCode) pairCode(true);
       if ('setupDone' in b) cfg.setupDone = !!b.setupDone;
+      for (const k of ['check', 'hideDead']) if (k in b) cfg[k] = !!b[k];
       for (const k of ['extGuide', 'usLocal', 'logos', 'logoExtra']) if (k in b) cfg[k] = !!b[k];
       if ('guideDays' in b) cfg.guideDays = Math.max(1, Math.min(14, Math.round(+b.guideDays) || 7));
       if (Array.isArray(b.extraGuides)) cfg.extraGuides = b.extraGuides.map(x => String(x).trim()).filter(x => /^https?:\/\/\S+$/i.test(x)).slice(0, 6);
@@ -533,7 +556,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/lineup') {
       if (!lineup) return json(res, { list: [], spare: [] });
       const GA = allGuide();
-      return json(res, { list: lineup.list.map(c => ({ key: c.key, num: c.num, country: c.country || 'uk', dtv: c.dtv || 0, name: c.name, rawName: c.rawName, skyName: c.skyName, group: c.group, logo: c.logoH ? `list/${cfg.token}/logo/${c.logoH}.png` : c.logo, epg: c.epg, guideOk: c.guideOk, guideAuto: c.guideAuto, guideExt: !!c.guideExt, manual: c.manual, alts: (lineup.alts[c.num] || []).length, guideName: c.epg && GA[c.epg] ? GA[c.epg].name + (c.guideExt ? ' (free guide)' : '') : '' })), spare: lineup.spare });
+      return json(res, { list: lineup.list.map(c => ({ key: c.key, num: c.num, country: c.country || 'uk', dtv: c.dtv || 0, name: c.name, rawName: c.rawName, skyName: c.skyName, group: c.group, logo: c.logoH ? `list/${cfg.token}/logo/${c.logoH}.png` : c.logo, epg: c.epg, guideOk: c.guideOk, guideAuto: c.guideAuto, guideExt: !!c.guideExt, dead: !!c.dead, manual: c.manual, alts: (lineup.alts[c.num] || []).length, guideName: c.epg && GA[c.epg] ? GA[c.epg].name + (c.guideExt ? ' (free guide)' : '') : '' })), spare: lineup.spare });
     }
     if (p === '/api/alts') {
       const n = +u.searchParams.get('num');
@@ -612,6 +635,13 @@ const server = http.createServer(async (req, res) => {
       state.busy = true;
       (async () => { try { await extrasStep(true, b.what); await writeGuide(); } catch (e) { state.error = String(e.message || e); } finally { state.busy = false; state.step = ''; } })();
       return json(res, { ok: true });
+    }
+    if (p === '/api/check' && req.method === 'POST') {
+      const b = await body(req);
+      if (b.stop) { C.st.stop = true; return json(res, { ok: true }); }
+      if (C.st.running) return json(res, { ok: false, msg: 'A check is already running' });
+      if (!lineup) return json(res, { ok: false, msg: 'No list yet' });
+      runCheck(); return json(res, { ok: true });
     }
     if (p === '/api/vod') {
       if (req.method === 'POST') {

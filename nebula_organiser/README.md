@@ -36,3 +36,9 @@ If a TV can't reach Home Assistant (for example Surfshark routes Nebula through 
 ## Films and series
 
 The **Films** tab lists your provider's film and series categories. Tick the ones to show on the TV, tap a name to rename it, and drag to set the order; *English-speaking only*, *Hide adult* and *Tidy names* do it in one tap. Nebula (build 296 or later) loads the films and series straight from your provider with those choices, and hides that login's live channels because your organised list has them.
+
+## Channel check
+
+Every night at about 4 am (and whenever you tap **Tidy up → Check now**) Home Assistant tries each channel, one at a time, pausing while anyone is watching. A channel that doesn't play is swapped for a version from your provider that does. Turn on *Leave out channels with no working version* to drop the rest from the TVs. If Home Assistant can't play any channels at all (some broadband providers block IPTV servers without a VPN) it changes nothing and says so.
+
+Nebula TV build 297 and later start with their own channel check, logo finder and free-guide filler switched off, since the organiser does those; they can still be turned on in Nebula's settings for a playlist added directly.

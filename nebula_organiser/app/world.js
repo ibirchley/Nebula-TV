@@ -380,7 +380,7 @@ function build(items, cfg, edits, guideIds, used) {
   const lineup = [], alts = new Map(), taken = new Set();
   const place = (c, n, group, name, extra) => { used.add(n); taken.add(c.key); const e = edits[c.key] || {};
     lineup.push(Object.assign({ ...c, num: n, rawName: c.name, skyName: '', name: e.name || name || c.name, group: e.group || group, manual: false, country: c._cc }, extra || {})); };
-  const score = c => sky.quality(c, q, !!(c.tvgId && guideIds && guideIds.has(c.tvgId)));
+  const score = c => sky.quality(c, q, !!(c.tvgId && guideIds && guideIds.has(c.tvgId))) - (cfg.dead && cfg.dead.has(c.key) ? 400 : 0);
 
   for (const [cc, list] of Object.entries(byC)) {
     const st = S[cc]; if (!st || !st.on || !st.start) continue;

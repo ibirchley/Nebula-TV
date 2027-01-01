@@ -130,19 +130,20 @@ async function loadState(){S=await api('api/state');const st=$('#status');st.cla
   st.textContent=S.busy?(S.step||'Working')+'…':S.error?S.error:S.counts?`${S.counts.list} channels · ${S.counts.list-S.counts.noGuide} with a guide · updated ${ago(S.lastRefresh)}`:'Not set up yet';
   $('#refresh').disabled=S.busy;const b=$('#tbadge');if(S.counts&&S.counts.noGuide){b.hidden=false;b.textContent=S.counts.noGuide}else b.hidden=true}
 async function loadAll(){const r=await Promise.all([api('api/lineup'),api('api/groups'),loadState()]);L=r[0];G=r[1]}
-let busyWas=false;setInterval(async()=>{await loadState();if(busyWas&&!S.busy){await loadAll();FIX=null;PG=null;V=null;if(!dragging&&!editing)render()}if(W.step===3)wizRender();busyWas=S.busy},3000);
+let busyWas=false;setInterval(async()=>{await loadState();if(busyWas&&!S.busy){await loadAll();FIX=null;PG=null;V=null;if(!dragging&&!editing)render()}if(W.step===3)wizRender();if(tab==='tidy'&&S.check&&(S.check.running||checkWas)&&!editing){FIX=FIX;render()}checkWas=S.check&&S.check.running;busyWas=S.busy},3000);let checkWas=false;
 $$('#nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));window.scrollTo(0,0);render()});
 $('#refresh').onclick=async()=>{await api('api/refresh',{});busyWas=true;toast('Refreshing from your provider');loadState()};
 let soon;const refreshSoon=(ms)=>{clearTimeout(soon);soon=setTimeout(async()=>{await loadAll();FIX=null;if(!dragging&&!editing)render()},ms||400)};
 
 // ---------- My list ----------
 const byKey=k=>L.list.find(x=>x.key===k);
-function chRow(c,flat){return `<div class="ch${flat?' flat':''}" data-k="${esc(c.key)}">${flat?'':'<div class="handle" title="Drag">⠿</div>'}<div class="num" data-e="num">${c.num}</div><img class="logo" loading="lazy" src="${esc(c.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b data-e="name">${esc(c.name)}</b><small>${c.country&&c.country!=='uk'?`<span class="cc" style="margin:0 4px 0 0">${esc(CN(c.country))}</span>`:''}${esc(c.guideOk?(c.guideName||'Guide'):'No guide yet')}${flat?' · '+esc(c.group):''}</small></div><span class="dot ${c.guideOk?(c.guideAuto?'d-auto':'d-ok'):'d-no'}" title="${c.guideOk?'Has a guide':'No guide'}"></span><button class="more" data-m="1" aria-label="More">⋯</button></div>`}
+function chRow(c,flat){return `<div class="ch${flat?' flat':''}" data-k="${esc(c.key)}">${flat?'':'<div class="handle" title="Drag">⠿</div>'}<div class="num" data-e="num">${c.num}</div><img class="logo" loading="lazy" src="${esc(c.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b data-e="name">${esc(c.name)}</b><small>${c.country&&c.country!=='uk'?`<span class="cc" style="margin:0 4px 0 0">${esc(CN(c.country))}</span>`:''}${c.dead?'<span class="err">Not working · </span>':''}${esc(c.guideOk?(c.guideName||'Guide'):'No guide yet')}${flat?' · '+esc(c.group):''}</small></div><span class="dot ${c.guideOk?(c.guideAuto?'d-auto':'d-ok'):'d-no'}" title="${c.guideOk?'Has a guide':'No guide'}"></span><button class="more" data-m="1" aria-label="More">⋯</button></div>`}
 function renderList(m){
   const ccs=[...new Set(L.list.map(x=>x.country||'uk'))];
-  const chips=[['all','All'],['noguide',`No guide${S.counts&&S.counts.noGuide?' ('+S.counts.noGuide+')':''}`],...(ccs.length>1?ccs.map(c=>['c:'+c,CN(c)]):[])];
+  const nDead=L.list.filter(x=>x.dead).length;
+  const chips=[['all','All'],['noguide',`No guide${S.counts&&S.counts.noGuide?' ('+S.counts.noGuide+')':''}`],...(nDead?[['dead',`Not working (${nDead})`]]:[]),...(ccs.length>1?ccs.map(c=>['c:'+c,CN(c)]):[])];
   if(!L.list.length){m.innerHTML=`<div class="empty">${S.busy?'Building your list…':'No channels yet.'}<br><br>${S.busy?'':'<button class="btn" onclick="wizOpen()">Set up Nebula Organiser</button>'}</div>`;return}
-  const match=x=>(filt==='all'||(filt==='noguide'&&!x.guideOk)||(filt.startsWith('c:')&&(x.country||'uk')===filt.slice(2)))&&(!q||(x.name+' '+x.rawName+' '+x.num+' '+x.group).toLowerCase().includes(q));
+  const match=x=>(filt==='all'||(filt==='noguide'&&!x.guideOk)||(filt==='dead'&&x.dead)||(filt.startsWith('c:')&&(x.country||'uk')===filt.slice(2)))&&(!q||(x.name+' '+x.rawName+' '+x.num+' '+x.group).toLowerCase().includes(q));
   const flat=q||filt!=='all';
   let body='';
   if(flat){const rows=L.list.filter(match).sort((a,b)=>a.num-b.num);body=rows.length?`<div class="sec"><div class="chs" style="border:0">${rows.map(c=>chRow(c,1)).join('')}</div></div>`:'<div class="empty">Nothing matches</div>'}
@@ -301,12 +302,21 @@ async function renderTidy(m){
   m.innerHTML=`<div class="card"><h2>TV guide</h2>${FIX.noGuide?`<div class="hint">${FIX.noGuide} channel${FIX.noGuide===1?' has':'s have'} no guide. ${FIX.guides.length?`I found a likely match for ${FIX.guides.length}. Check them and tap <b>Use ticked</b>.`:'None has an obvious match in your provider\u2019s guide. Tap ⋯ on a channel in My list to search the guide yourself.'}</div>
     ${FIX.guides.map(x=>`<label class="item"><input type="checkbox" class="check" data-k="${esc(x.key)}" data-e="${esc(x.epg)}" ${x.sure?'checked':''}><div class="nm"><b>${x.num} · ${esc(x.name)}</b><small>→ ${esc(x.guideName)} <span style="opacity:.7">${esc(x.epg)}</span></small></div></label>`).join('')}
     ${FIX.guides.length?`<div class="row2" style="margin-top:10px"><button class="btn ghost" id="t_all">Tick all</button><button class="btn" id="t_use">Use ticked</button></div>`:''}`:'<div class="hint ok">Every channel has a guide.</div>'}</div>
+  <div class="card"><h2>Channel check</h2>${(()=>{const k=S.check||{};return `<div class="hint">${k.running?`Checking ${k.done} of ${k.total}… ${esc(k.msg||'')}`:k.blocked?`<span class="err">${esc(k.msg)}</span>`:k.t?`Last checked ${ago(k.t)}: ${k.ok} working, ${k.swapped} swapped to a working version, ${k.none} not working.`:'Not checked yet.'}</div>
+    <div class="hint">Home Assistant tries each channel, one at a time and never while someone's watching. A channel that doesn't play is swapped for a version that does, so the TVs don't have to check.</div>
+    <label class="sw"><input type="checkbox" id="c_on" ${k.on?'checked':''}> Check every night (about 4 am)</label>
+    <label class="sw"><input type="checkbox" id="c_hd" ${k.hideDead?'checked':''}> Leave out channels with no working version</label>
+    ${k.running?'<button class="btn ghost" id="c_stop" style="width:100%">Stop</button>':'<button class="btn" id="c_go" style="width:100%">Check now</button>'}`})()}</div>
   <div class="card"><h2>Free guides and logos</h2><div class="hint">${(S.guides||[]).length?'Extra listings from: '+S.guides.map(g=>`${esc(g.id)} (${g.channels})${g.error?' ⚠':''}`).join(', '):'No extra guides needed yet.'}</div>
     <div class="hint">Logos: ${S.logoInfo?`${S.logoInfo.found} better ones found, ${S.logoInfo.provider} from your provider, ${S.logoInfo.none} with none`:'not fetched yet'}.</div>
     <div class="row2"><button class="btn ghost" id="t_eg">Get guides again</button><button class="btn ghost" id="t_el">Get logos again</button></div></div>
   <div class="card"><h2>Duplicates</h2>${FIX.dups.length?`<div class="hint">The same channel is in your list more than once.</div>${FIX.dups.map(d=>`<div class="item"><div class="nm"><b>${esc(d.keep.name)}</b><small>Keep ${d.keep.num}, remove ${d.drop.map(x=>x.num).join(', ')}</small></div></div>`).join('')}<button class="btn" id="t_dup" style="width:100%;margin-top:10px">Remove ${FIX.dups.reduce((a,d)=>a+d.drop.length,0)} copies</button>`:'<div class="hint ok">No duplicates.</div>'}</div>
   <div class="card"><h2>Renumber a group</h2><div class="hint">Give a group's channels numbers in a row, skipping any that other channels use.</div>
     <label class="f">Group<select id="t_g">${G.filter(g=>g.count).map(g=>`<option>${esc(g.name)}</option>`).join('')}</select></label><div class="row2"><input id="t_s" inputmode="numeric" placeholder="Start at, e.g. 850"><button class="btn" id="t_rn" style="flex:none">Renumber</button></div></div>`;
+  if($('#c_go'))$('#c_go').onclick=async()=>{const r=await api('api/check',{});toast(r.ok?'Checking your channels: this takes a while':r.msg);await loadState();render()};
+  if($('#c_stop'))$('#c_stop').onclick=async()=>{await api('api/check',{stop:true});toast('Stopping');setTimeout(async()=>{await loadState();render()},1500)};
+  $('#c_on').onchange=async e=>{await api('api/config',{check:e.target.checked});await loadState()};
+  $('#c_hd').onchange=async e=>{await api('api/config',{hideDead:e.target.checked});toast(e.target.checked?'Channels with no working version are left out':'All channels are sent again');await loadState()};
   $('#t_eg').onclick=async()=>{const r=await api('api/extras',{what:'guides'});toast(r.ok?'Getting the free guides: this can take a few minutes':r.msg);busyWas=true;loadState()};
   $('#t_el').onclick=async()=>{const r=await api('api/extras',{what:'logos'});toast(r.ok?'Getting logos':r.msg);busyWas=true;loadState()};
   if($('#t_all'))$('#t_all').onclick=()=>$$('.check',m).forEach(c=>c.checked=true);

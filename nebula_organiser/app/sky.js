@@ -83,7 +83,7 @@ function build(items, opts, edits, guideIds) {
     if (e.hidden) { unmatched.push(c); continue; }
     const m = e.num ? [[+e.num, 1000]] : match(c, region);
     if (!m.length) { unmatched.push(c); continue; }
-    const sc = quality(c, q, !!(c.tvgId && guideIds && guideIds.has(c.tvgId)));
+    const sc = quality(c, q, !!(c.tvgId && guideIds && guideIds.has(c.tvgId))) - (opts.dead && opts.dead.has(c.key) ? 400 : 0);   // a version that didn't play loses to one that did
     for (const [n, s] of m) { if (!cands.has(n)) cands.set(n, []); cands.get(n).push({ c, score: s + sc }); }
   }
   const used = new Set(), lineup = [], alts = new Map();
