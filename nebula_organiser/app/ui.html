@@ -60,6 +60,15 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .pick div{padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px}
 .pick div:hover{background:#13293B}
 .pick small{color:var(--muted)}
+.sel{background:#123247!important;outline:1px solid var(--teal)}
+.selbar{position:sticky;bottom:0;background:var(--card);border:1px solid var(--teal);border-radius:14px;padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.selbar select,.selbar input{flex:1;min-width:150px;width:auto}
+.cc{font-size:11px;font-weight:800;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 5px;margin-left:6px;vertical-align:middle}
+.grow{display:flex;gap:8px;align-items:center;padding:9px 10px;border-bottom:1px solid var(--line)}
+.grow b{flex:1}.grow small{color:var(--muted)}
+.grow button{padding:5px 10px;border-radius:8px;font-size:13px}
+.ctry{display:grid;grid-template-columns:1fr 110px 90px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.warn{color:var(--amber);font-size:13px}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--teal);color:#04201B;padding:10px 18px;border-radius:999px;font-weight:700;opacity:0;transition:.25s;pointer-events:none}
 .toast.on{opacity:1}
 @media(max-width:560px){.row{grid-template-columns:44px 34px 1fr}.row .chip{grid-column:3;justify-self:start}}
@@ -75,6 +84,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   <div class="tabs">
     <button class="tab on" data-t="list">Channel list</button>
     <button class="tab" data-t="spare">Not in the list</button>
+    <button class="tab" data-t="groups">Groups</button>
     <button class="tab" data-t="set">Settings &amp; TV links</button>
   </div>
 </header>
@@ -85,7 +95,11 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
-let S={},L={list:[],spare:[]},tab='list',q='',noGuide=false,sq='';
+let S={},L={list:[],spare:[]},tab='list',q='',noGuide=false,sq='',cf='',selMode=false,SEL=new Set(),G=[];
+const CN=c=>({uk:'UK',us:'USA'}[c]||((S.countries||[]).find(x=>x.code===c)||{}).name||String(c||'').toUpperCase());
+async function loadGroups(){G=await api('api/groups')}
+const reload=()=>setTimeout(()=>Promise.all([loadList(),loadGroups(),loadState()]).then(render),1200);
+const groupList=()=>`<datalist id="glist">${G.map(g=>`<option value="${esc(g.name)}">`).join('')}</datalist>`;
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1800)}
 function ago(t){if(!t)return 'never';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'}
 async function loadState(){S=await api('api/state');const st=$('#status');
@@ -101,21 +115,36 @@ $('#refresh').onclick=async()=>{await api('api/refresh',{});toast('Refreshing fr
 function render(){const m=$('#main');
   if(tab==='list'){
     const c=S.counts;
-    const rows=L.list.filter(x=>(!noGuide||!x.guideOk)&&(!q||(x.name+' '+x.rawName+' '+x.num+' '+x.group).toLowerCase().includes(q)));
+    const ccs=[...new Set(L.list.map(x=>x.country||'uk'))];
+    const rows=L.list.filter(x=>(!cf||(x.country||'uk')===cf)&&(!noGuide||!x.guideOk)&&(!q||(x.name+' '+x.rawName+' '+x.num+' '+x.group).toLowerCase().includes(q)));
     m.innerHTML=`${c?`<div class="stats"><div class="stat"><b>${c.list}</b>in your list</div><div class="stat"><b>${c.list-c.noGuide}</b>with a guide</div><div class="stat"><b>${c.noGuide}</b>no guide</div><div class="stat"><b>${c.spare}</b>not in the list</div></div>`:''}
-    <div class="bar"><input id="q" placeholder="Search by name, number or group" value="${esc(q)}"><label class="chk"><input type="checkbox" id="ng" ${noGuide?'checked':''}> Only ones with no guide</label></div>
-    <div>${rows.length?rows.map(x=>`<div class="row" data-k="${esc(x.key)}"><div class="num">${x.num}</div><img class="logo" loading="lazy" src="${esc(x.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b>${esc(x.name)}${x.manual?' ✎':''}</b><small>${esc(x.group)} · ${esc(x.rawName)}</small></div>${x.guideOk?(x.guideAuto?'<span class="chip g-auto">Guide matched</span>':'<span class="chip g-ok">Guide</span>'):'<span class="chip g-no">No guide</span>'}</div>`).join(''):`<div class="empty">${S.counts?'Nothing matches':'No channels yet. Add your provider in Settings &amp; TV links.'}</div>`}</div>`;
+    <div class="bar"><input id="q" placeholder="Search by name, number or group" value="${esc(q)}">${ccs.length>1?`<select id="cf" style="width:auto"><option value="">All countries</option>${ccs.map(c=>`<option value="${c}" ${cf===c?'selected':''}>${esc(CN(c))}</option>`).join('')}</select>`:''}<label class="chk"><input type="checkbox" id="ng" ${noGuide?'checked':''}> Only ones with no guide</label><button class="ghost btn" id="selb" style="padding:8px 12px">${selMode?'Done':'Select'}</button></div>
+    <div>${rows.length?rows.map(x=>`<div class="row${SEL.has(x.key)?' sel':''}" data-k="${esc(x.key)}"><div class="num">${x.num}</div><img class="logo" loading="lazy" src="${esc(x.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b>${esc(x.name)}${x.manual?' ✎':''}${x.country&&x.country!=='uk'?`<span class="cc">${esc(CN(x.country))}</span>`:''}</b><small>${esc(x.group)} · ${esc(x.rawName)}</small></div>${x.guideOk?(x.guideAuto?'<span class="chip g-auto">Guide matched</span>':'<span class="chip g-ok">Guide</span>'):'<span class="chip g-no">No guide</span>'}</div>`).join(''):`<div class="empty">${S.counts?'Nothing matches':'No channels yet. Add your provider in Settings &amp; TV links.'}</div>`}</div>`;
     const qi=$('#q');qi.oninput=()=>{q=qi.value.toLowerCase();const p=qi.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
     $('#ng').onchange=e=>{noGuide=e.target.checked;render()};
-    m.querySelectorAll('.row').forEach(r=>r.onclick=()=>edit(L.list.find(x=>x.key===r.dataset.k)));
+    if($('#cf'))$('#cf').onchange=e=>{cf=e.target.value;render()};
+    $('#selb').onclick=()=>{selMode=!selMode;SEL.clear();render()};
+    m.querySelectorAll('.row').forEach(r=>r.onclick=()=>{if(selMode){const k=r.dataset.k;SEL.has(k)?SEL.delete(k):SEL.add(k);r.classList.toggle('sel');selBar();return}edit(L.list.find(x=>x.key===r.dataset.k))});
+    if(selMode){m.insertAdjacentHTML('beforeend','<div class="selbar" id="sbar"></div>');selBar()}
   }
   else if(tab==='spare'){
     const rows=L.spare.filter(x=>!sq||(x.name+' '+x.group).toLowerCase().includes(sq)).slice(0,300);
-    m.innerHTML=`<p class="hint" style="margin:0 0 12px">Channels from your provider that aren't on the Sky list. Give one a number to add it.</p>
+    m.innerHTML=`
+    <p class="hint" style="margin:0 0 12px">Channels from your provider that aren't in your list. Tap one and it suggests a free number that won't clash with Sky's.</p>
     <div class="bar"><input id="sq" placeholder="Search ${L.spare.length} channels" value="${esc(sq)}"></div>
-    <div>${rows.map(x=>`<div class="row" data-k="${esc(x.key)}"><div class="num">–</div><img class="logo" loading="lazy" src="${esc(x.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b>${esc(x.name)}</b><small>${esc(x.group)}</small></div>${x.hidden?'<span class="chip g-no">Hidden</span>':'<span class="chip g-auto">Add</span>'}</div>`).join('')||'<div class="empty">Nothing here</div>'}</div>`;
+    <div>${rows.map(x=>`<div class="row" data-k="${esc(x.key)}"><div class="num">–</div><img class="logo" loading="lazy" src="${esc(x.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b>${esc(x.name)}${x.country&&x.country!=='uk'?`<span class="cc">${esc(CN(x.country))}</span>`:''}</b><small>${esc(x.group)}</small></div>${x.hidden?'<span class="chip g-no">Hidden</span>':'<span class="chip g-auto">Add</span>'}</div>`).join('')||'<div class="empty">Nothing here</div>'}</div>`;
     const si=$('#sq');si.oninput=()=>{sq=si.value.toLowerCase();const p=si.selectionStart;render();const n=$('#sq');n.focus();n.setSelectionRange(p,p)};
     m.querySelectorAll('.row').forEach(r=>r.onclick=()=>addSpare(L.spare.find(x=>x.key===r.dataset.k)));
+  }
+  else if(tab==='groups'){
+    m.innerHTML=`<p class="hint" style="margin:0 0 12px">Groups are how Nebula sorts your channels. Move one up or down to change the order on the TV, rename any group, or make your own and use <b>Select</b> on the channel list to move channels into it.</p>
+    <div class="bar"><input id="gnew" placeholder="New group name, e.g. Kids' favourites"><button class="btn" id="gadd">Make group</button></div>
+    <div class="card" style="padding:4px 6px">${G.map((g,i)=>`<div class="grow" data-i="${i}"><b>${esc(g.name)}</b><small>${g.count} channel${g.count===1?'':'s'}${g.custom?' · yours':''}</small><button class="ghost btn" data-a="up" ${i?'':'disabled'}>↑</button><button class="ghost btn" data-a="down" ${i<G.length-1?'':'disabled'}>↓</button><button class="ghost btn" data-a="ren">Rename</button>${g.custom?'<button class="danger btn" data-a="del">Delete</button>':''}</div>`).join('')||'<div class="empty">No groups yet</div>'}</div>`;
+    $('#gadd').onclick=async()=>{const v=$('#gnew').value.trim();if(!v)return;G=await api('api/groups',{add:v});render();toast('Group made. Use Select on the channel list to fill it')};
+    m.querySelectorAll('.grow button').forEach(b=>b.onclick=async()=>{const i=+b.closest('.grow').dataset.i,g=G[i];const a=b.dataset.a;
+      if(a==='up'||a==='down'){const o=G.map(x=>x.name);const j=a==='up'?i-1:i+1;[o[i],o[j]]=[o[j],o[i]];G=await api('api/groups',{order:o});render()}
+      if(a==='ren'){const to=prompt('New name for '+g.name,g.name);if(to&&to.trim()&&to.trim()!==g.name){G=await api('api/groups',{rename:{from:g.name,to:to.trim()}});render();toast('Renamed');loadList()}}
+      if(a==='del'){if(!confirm('Delete '+g.name+'? Its channels go back to their usual groups.'))return;G=await api('api/groups',{remove:g.name});render();loadList()}});
   }
   else{
     const home=`http://${location.hostname}:8799/list/${S.token}`;
@@ -129,6 +158,12 @@ function render(){const m=$('#main');
       <label>Stream type<select id="c_ext"><option value="ts" ${S.ext!=='m3u8'?'selected':''}>TS (usual)</option><option value="m3u8" ${S.ext==='m3u8'?'selected':''}>HLS (m3u8)</option></select></label>
       <label>Refresh every<select id="c_hours">${[6,12,24].map(h=>`<option value="${h}" ${+S.refreshHours===h?'selected':''}>${h} hours</option>`).join('')}</select></label></div>
       <div class="bar" style="margin:14px 0 0"><button class="btn" id="save">Save and refresh</button></div></div>
+    <div class="card"><h2>Other countries</h2>
+      <p class="hint" style="margin:0 0 8px">Sky's numbers stop at 999, so other countries sit above that and never clash. USA channels use DirecTV's numbers plus 1000 (CNN 1202, ESPN 1206). Each other country gets a block that runs up to the next one.</p>
+      ${(S.countries||[]).map(c=>`<div class="ctry" data-c="${c.code}"><div><b>${esc(c.name)}</b><div class="hint" style="margin:0">${c.channels} from your provider${c.on?` · ${c.inList} in your list${c.start?` · ${c.start}–${c.end}`:''}`:''}</div>${c.code==='us'?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-k="extras" ${c.extras?'checked':''}> Also add US channels DirecTV doesn't have (1900s)</label>`:''}</div>
+        ${c.code==='us'?'<div class="hint">1000–1999</div>':`<input data-k="start" inputmode="numeric" value="${c.start||''}" placeholder="Start">`}
+        <label class="chk"><input type="checkbox" data-k="on" ${c.on?'checked':''}> Show</label></div>`).join('')||'<p class="hint">No other countries found at your provider yet.</p>'}
+      <div class="bar" style="margin:12px 0 0"><button class="btn" id="csave">Save countries</button></div></div>
     <div class="card"><h2>Add to a TV with a code</h2>
       <p class="hint">In Nebula: Settings → Playlists → Add playlist → <b>Nebula Organiser</b>. Type this Home Assistant's address and this code.</p>
       <div style="font-size:44px;font-weight:800;letter-spacing:10px;color:var(--teal,#3ddcc4);margin:6px 0">${esc((S.pair&&S.pair.code||'').replace(/(\d{3})(\d{3})/,'$1 $2'))}</div>
@@ -141,6 +176,10 @@ function render(){const m=$('#main');
       <p class="hint">Your Tailscale address for Home Assistant is in the Tailscale add-on or app (starts 100.). The key in these links keeps the list private: if one gets shared, make a new key.</p>
       <div class="bar" style="margin-top:10px"><button class="danger" id="newkey">Make a new key</button></div></div>`;
     $('#save').onclick=async()=>{await api('api/config',{server:$('#c_server').value,user:$('#c_user').value,pass:$('#c_pass').value,region:$('#c_region').value,quality:$('#c_quality').value,ext:$('#c_ext').value,refreshHours:$('#c_hours').value,refresh:true});toast('Saved, refreshing');tick()};
+    if($('#csave'))$('#csave').onclick=async()=>{const o={};m.querySelectorAll('.ctry').forEach(r=>{const v={};r.querySelectorAll('input').forEach(i=>v[i.dataset.k]=i.type==='checkbox'?i.checked:+i.value);o[r.dataset.c]=v});
+      const st=Object.entries(o).filter(([k,v])=>v.on&&v.start).map(([,v])=>v.start);if(new Set(st).size<st.length){toast('Two countries have the same start number');return}
+      if(Object.values(o).some(v=>v.start&&(v.start<2000||v.start>9900))){toast('Start numbers go from 2000 to 9900');return}
+      await api('api/config',{countries:o});toast('Saved, rebuilding your list');reload()};
     $('#newcode').onclick=async()=>{await api('api/config',{newCode:true});await loadState();render()};
     $('#newkey').onclick=async()=>{if(!confirm('Make a new key? Every TV will need the new link.'))return;await api('api/config',{newToken:true});await loadState();render();toast('New key made')};
   }
@@ -151,7 +190,7 @@ function edit(c){
   const d=dlgOpen(`<div class="dh"><img src="${esc(c.logo)}" onerror="this.style.display='none'"><div><b>${esc(c.name)}</b><div class="hint" style="margin:0">From your provider: ${esc(c.rawName)}</div></div></div>
   <div class="db">
     <div class="grid"><label>Number<input id="e_num" inputmode="numeric" value="${c.num}"></label><label>Name<input id="e_name" value="${esc(c.name)}"></label></div>
-    <label>Group<input id="e_group" value="${esc(c.group)}"></label>
+    <label>Group<input id="e_group" list="glist" value="${esc(c.group)}"></label>${groupList()}<div class="warn" id="e_warn"></div>
     <div><label>TV guide</label><div class="hint" style="margin:2px 0 6px">${c.guideOk?`Using: <b>${esc(c.guideName||c.epg)}</b>${c.guideAuto?' (matched by name)':''}`:'No guide for this channel yet'}</div>
       <input id="e_gq" placeholder="Search the guide, e.g. ${esc(c.skyName||c.name)}"><div class="pick" id="e_gl"></div></div>
     ${c.alts>1?`<div><label>Other versions of this channel (${c.alts})</label><div class="pick" id="e_alts"><div class="hint" style="padding:8px">Loading…</div></div></div>`:''}
@@ -164,24 +203,31 @@ function edit(c){
   if(c.alts>1)api('api/alts?num='+c.num).then(r=>{const el=d.querySelector('#e_alts');el.innerHTML=r.map(a=>`<div data-k="${esc(a.key)}">${a.key===c.key?'✓ ':''}${esc(a.name)} <small>${esc(a.group)}</small></div>`).join('');
     el.querySelectorAll('[data-k]').forEach(x=>x.onclick=async()=>{if(x.dataset.k===c.key)return;await api('api/edit',{key:x.dataset.k,num:c.num});await api('api/edit',{key:c.key,num:''});d.close();toast('Switched version');setTimeout(()=>loadList().then(render),2500)})});
   d.querySelector('#e_close').onclick=()=>d.close();
-  d.querySelector('#e_save').onclick=async()=>{const b={key:c.key};const n=+d.querySelector('#e_num').value;if(n&&n!==c.num)b.num=n;
+  d.querySelector('#e_save').onclick=async()=>{const b={key:c.key};const n=+d.querySelector('#e_num').value;if(n&&n!==c.num){if(!await clashOk(n,c.key,d.querySelector('#e_warn')))return;b.num=n}
     const nm=d.querySelector('#e_name').value.trim();if(nm!==c.name)b.name=nm===c.skyName?'':nm;
     const gr=d.querySelector('#e_group').value.trim();if(gr!==c.group)b.group=gr;if(epg)b.epg=epg;
-    await api('api/edit',b);d.close();toast('Saved');setTimeout(()=>loadList().then(render),2500)};
+    await api('api/edit',b);d.close();toast('Saved');reload()};
   d.querySelector('#e_hide').onclick=async()=>{await api('api/edit',{key:c.key,hidden:true});d.close();toast('Removed from the list');setTimeout(()=>loadList().then(render),2500)};
   d.querySelector('#e_reset').onclick=async()=>{await api('api/edit',{key:c.key,reset:true});d.close();toast('Back to the Sky list');setTimeout(()=>loadList().then(render),2500)};
 }
 function addSpare(c){
   const d=dlgOpen(`<div class="dh"><img src="${esc(c.logo)}" onerror="this.style.display='none'"><b>${esc(c.name)}</b></div>
-  <div class="db"><label>Give it a number<input id="a_num" inputmode="numeric" placeholder="e.g. 850"></label><label>Name (optional)<input id="a_name" value="${esc(c.name)}"></label><label>Group (optional)<input id="a_group" value="${esc(c.group)}"></label></div>
+  <div class="db"><label>Give it a number<input id="a_num" inputmode="numeric" placeholder="Finding a free number…"></label><div class="hint" id="a_why" style="margin-top:-6px"></div><label>Name (optional)<input id="a_name" value="${esc(c.name)}"></label><label>Group (optional)<input id="a_group" list="glist" value="${esc(c.group)}"></label>${groupList()}<div class="warn" id="a_warn"></div></div>
   <div class="df">${c.hidden?'<button class="ghost" id="a_show">Let it match again</button>':''}<button class="ghost" id="a_close">Cancel</button><button class="btn" id="a_add">Add to my list</button></div>`);
   d.querySelector('#a_close').onclick=()=>d.close();
+  api('api/suggest?key='+encodeURIComponent(c.key)).then(r=>{const i=d.querySelector('#a_num');if(r.num&&!i.value){i.value=r.num;d.querySelector('#a_why').textContent='Suggested: '+r.why+(r.newBlock?` (starts a new block at ${r.newBlock})`:'')}else if(!r.num){i.placeholder='e.g. 850';d.querySelector('#a_why').textContent='No free number in that range: pick one yourself'}});
   if(c.hidden)d.querySelector('#a_show').onclick=async()=>{await api('api/edit',{key:c.key,hidden:false});d.close();toast('Done');setTimeout(()=>loadList().then(render),2500)};
-  d.querySelector('#a_add').onclick=async()=>{const n=+d.querySelector('#a_num').value;if(!n){toast('Enter a number');return}
+  d.querySelector('#a_add').onclick=async()=>{const n=+d.querySelector('#a_num').value;if(!n){toast('Enter a number');return}if(!await clashOk(n,c.key,d.querySelector('#a_warn')))return;
     await api('api/edit',{key:c.key,num:n,hidden:false,name:d.querySelector('#a_name').value.trim()===c.name?'':d.querySelector('#a_name').value.trim(),group:d.querySelector('#a_group').value.trim()===c.group?'':d.querySelector('#a_group').value.trim()});
-    d.close();toast('Added');setTimeout(()=>loadList().then(render),2500)};
+    d.close();toast('Added');reload()};
 }
-(async()=>{await loadState();await loadList();render()})();
+// Warn once before a number that's taken or belongs to a Sky channel; a second tap goes ahead
+async function clashOk(n,key,el){if(el.dataset.ok==String(n))return true;const r=await api(`api/numinfo?num=${n}&key=${encodeURIComponent(key)}`);
+  const msg=r.used?`${n} is already ${r.used}. Tap again to use it anyway: the better match keeps it.`:r.sky?`${n} is Sky's number for ${r.sky}. Tap again to use it anyway.`:'';
+  if(!msg)return true;el.textContent=msg;el.dataset.ok=String(n);return false}
+function selBar(){const b=$('#sbar');if(!b)return;b.innerHTML=`<b>${SEL.size} selected</b><input id="mvg" list="glist" placeholder="Move to group…">${groupList()}<button class="btn" id="mvgo" ${SEL.size?'':'disabled'}>Move</button>`;
+  $('#mvgo').onclick=async()=>{const g=$('#mvg').value.trim();if(!g){toast('Pick or type a group');return}await api('api/move',{keys:[...SEL],group:g});toast(`Moved ${SEL.size} to ${g}`);SEL.clear();selMode=false;reload()}}
+(async()=>{await loadState();await Promise.all([loadList(),loadGroups()]);render()})();
 </script>
 </body>
 </html>

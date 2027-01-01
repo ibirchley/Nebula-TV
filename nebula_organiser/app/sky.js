@@ -105,4 +105,4 @@ function build(items, opts, edits, guideIds) {
   return { lineup, spare, alts };
 }
 
-module.exports = { key, match, build, genre, index, UK_REGIONS };
+module.exports = { key, match, build, genre, index, quality, UK_REGIONS };
