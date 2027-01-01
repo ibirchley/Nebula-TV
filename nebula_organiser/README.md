@@ -32,7 +32,7 @@ It's made for a house where Home Assistant is always on and the TVs may be on a 
 - Nothing ever clashes with Sky's numbers, and every suggested number is a free one.
 
 **Add**: search everything at your provider, or **Add all** of one of its groups with numbers picked for you.
-**Groups**: make your own, rename any, reorder them.
+**Groups**: make your own, rename any, reorder them. Sky's categories (Entertainment, Movies, Sports, News, Kids…) always come first in Sky's order, even if renamed; every other group (your own, USA, other countries, added provider groups) follows them, in your order.
 **Versions**: each channel keeps up to four spare versions, sent to the TV for Nebula's **Versions** button and automatic fall-back.
 
 ## TV guide

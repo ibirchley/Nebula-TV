@@ -35,6 +35,14 @@ let cfg = Object.assign({ server: '', user: '', pass: '', region: 'wm', quality:
 if (!cfg.token) { cfg.token = crypto.randomBytes(9).toString('base64url'); writeJSON(F.cfg, cfg); }
 let edits = readJSON(F.edits, {});
 let groups = Object.assign({ order: [], renames: {}, custom: [] }, readJSON(F.groups, {}));
+// Sky's categories always come first, in Sky's order; every other group follows, in your order
+const SKY_GROUPS = ['Entertainment', '+1 Channels', 'Movies', 'Music', 'Sports', 'News', 'Religion', 'Kids', 'Shopping', 'International', 'Other', 'Regional'];
+function skyIndex(g) {   // also true for a Sky category you renamed
+  let i = SKY_GROUPS.indexOf(g); if (i >= 0 && !groups.renames[g]) return i;
+  for (const [from, to] of Object.entries(groups.renames)) if (to === g) { i = SKY_GROUPS.indexOf(from); if (i >= 0) return i; }
+  return -1;
+}
+const groupRank = g => { const k = skyIndex(g); if (k >= 0) return k; const i = groups.order.indexOf(g); return 1000 + (i < 0 ? 1e6 : i); };
 const saveGroups = () => writeJSON(F.groups, groups);
 let items = readJSON(F.items, []);
 let guide = readJSON(F.guide, {});            // id -> {name, icon}
@@ -396,8 +404,7 @@ function buildLineup() {
     c.dead = deadSet.has(c.key);
   }
   // Playlist order: your group order first, then by number inside each group
-  const gi = g => { const i = groups.order.indexOf(g); return i < 0 ? 1e6 : i; };
-  r.lineup.sort((a, b) => gi(a.group) - gi(b.group) || a.num - b.num);
+  r.lineup.sort((a, b) => groupRank(a.group) - groupRank(b.group) || a.num - b.num);
   { const byKey = new Map(items.map(c => [c.key, c])), dead = C.st.dead || {}; ALTS = {};
     for (const c of r.lineup) { const ks = (r.alts.get(c.num) || []).filter(k => k !== c.key && !dead[k]); if (ks.length) ALTS[c.num] = ks.map(k => byKey.get(k)).filter(Boolean); } }
   const m3u = makeM3U(r.lineup);
@@ -925,10 +932,10 @@ const server = http.createServer(async (req, res) => {
       }
       const count = {}; if (lineup) for (const c of lineup.list) count[c.group] = (count[c.group] || 0) + 1;
       const names = [...new Set([...groups.order, ...Object.keys(count), ...groups.custom])];
-      const gi = g => { const i = groups.order.indexOf(g); return i < 0 ? 1e6 : i; };
+      const gi = groupRank;
       const firstNum = {}; if (lineup) for (const c of lineup.list) if (!(c.group in firstNum) || c.num < firstNum[c.group]) firstNum[c.group] = c.num;
       names.sort((a, b) => gi(a) - gi(b) || (firstNum[a] || 1e9) - (firstNum[b] || 1e9));
-      return json(res, names.map(g => ({ name: g, count: count[g] || 0, custom: groups.custom.includes(g) })));
+      return json(res, names.map(g => ({ name: g, count: count[g] || 0, custom: groups.custom.includes(g), sky: skyIndex(g) >= 0 })));
     }
     if (p === '/api/move' && req.method === 'POST') {
       const b = await body(req), g = String(b.group || '').trim().slice(0, 60);

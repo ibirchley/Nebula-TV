@@ -151,8 +151,8 @@ function renderList(m){
   else{const by={};for(const c of L.list)(by[c.group]=by[c.group]||[]).push(c);
     const names=G.map(g=>g.name).filter(n=>by[n]||G.find(g=>g.name===n&&g.custom));for(const n of Object.keys(by))if(!names.includes(n))names.push(n);
     body=names.map(n=>{const list=(by[n]||[]).sort((a,b)=>a.num-b.num);const g=G.find(x=>x.name===n)||{};
-      return `<div class="sec${shut.has(n)?' shut':''}" data-g="${esc(n)}"><div class="gh"><div class="handle" data-gh="1" title="Drag group">⠿</div><span class="fold">▾</span><b>${esc(n)}</b><small>${list.length}${list.length?` · ${list[0].num}${list.length>1?'–'+list[list.length-1].num:''}`:''}</small><button class="more" data-gm="1">⋯</button></div><div class="chs">${list.map(c=>chRow(c)).join('')||'<div class="hint" style="padding:12px">Empty. Drag channels here.</div>'}</div></div>`}).join('')+
-      `<button class="btn ghost" style="width:100%;margin:4px 0 10px" id="newg">＋ New group</button><p class="hint" style="text-align:center">Drag ⠿ to reorder: numbers follow the order inside a group. Drag onto another group to move a channel there; it keeps its number. Tap a number or name to change it.</p>`}
+      return `<div class="sec${shut.has(n)?' shut':''}" data-g="${esc(n)}"${g.sky?' data-sky="1"':''}><div class="gh">${g.sky?'<div class="handle" style="cursor:default;opacity:.35" title="Sky categories stay in Sky\u2019s order">⠿</div>':'<div class="handle" data-gh="1" title="Drag group">⠿</div>'}<span class="fold">▾</span><b>${esc(n)}${g.sky?'<span class="cc">Sky</span>':''}</b><small>${list.length}${list.length?` · ${list[0].num}${list.length>1?'–'+list[list.length-1].num:''}`:''}</small><button class="more" data-gm="1">⋯</button></div><div class="chs">${list.map(c=>chRow(c)).join('')||'<div class="hint" style="padding:12px">Empty. Drag channels here.</div>'}</div></div>`}).join('')+
+      `<button class="btn ghost" style="width:100%;margin:4px 0 10px" id="newg">＋ New group</button><p class="hint" style="text-align:center">Drag ⠿ to reorder: numbers follow the order inside a group. Drag onto another group to move a channel there; it keeps its number. Tap a number or name to change it. Sky's categories always come first, in Sky's order; groups you add come after them.</p>`}
   m.innerHTML=`<div class="search"><input id="q" type="search" placeholder="Search ${L.list.length} channels" value="${esc(q)}"></div><div class="chips">${chips.map(([k,l])=>`<button class="chip${filt===k?' on':''}" data-f="${k}">${esc(l)}</button>`).join('')}</div>${body}`;
   const qi=$('#q');qi.oninput=()=>{q=qi.value.toLowerCase().trim();const p=qi.selectionStart;render();const n=$('#q');n.focus();try{n.setSelectionRange(p,p)}catch{}};
   $$('.chip',m).forEach(b=>b.onclick=()=>{filt=b.dataset.f;render()});
@@ -204,12 +204,14 @@ function dragStart(e,h){
 }
 function place(x,y){const d=dragging;d.ghost.style.display='none';const t=document.elementFromPoint(x,y);d.ghost.style.display='';if(!t)return;
   $$('.drop-into').forEach(s=>s.classList.remove('drop-into'));
-  if(d.isG){const s=t.closest('.sec');if(!s||s===d.el)return;const r=s.getBoundingClientRect();s.parentNode.insertBefore(d.el,y<r.top+r.height/2?s:s.nextSibling);return}
+  if(d.isG){const s=t.closest('.sec');if(!s||s===d.el||(s.dataset.sky&&!(s.nextElementSibling&&s.nextElementSibling.classList.contains('sec')&&!s.nextElementSibling.dataset.sky)))return;const r=s.getBoundingClientRect();s.parentNode.insertBefore(d.el,y<r.top+r.height/2?s:s.nextSibling);return}
   const row=t.closest('.ch'),sec=t.closest('.sec');
   if(row&&row!==d.el&&!row.classList.contains('flat')){const r=row.getBoundingClientRect();row.parentNode.insertBefore(d.el,y<r.top+r.height/2?row:row.nextSibling);return}
   if(sec&&t.closest('.gh')){sec.classList.add('drop-into');const chs=sec.querySelector('.chs');const hint=chs.querySelector('.hint');if(hint)hint.remove();if(sec.classList.contains('shut'))chs.appendChild(d.el);else chs.insertBefore(d.el,chs.firstChild)}}
 async function dragEnd(){const d=dragging;d.ghost.remove();d.el.classList.remove('dragging');$$('.drop-into').forEach(s=>s.classList.remove('drop-into'));dragging=null;
-  if(d.isG){const order=$$('.sec[data-g]').map(s=>s.dataset.g);for(const g of G)if(!order.includes(g.name))order.push(g.name);G=await api('api/groups',{order});render();toast('Group order saved');refreshSoon();return}
+  if(d.isG){const secs=$$('.sec[data-g]');const lastSky=secs.map(x=>!!x.dataset.sky).lastIndexOf(true),pos=secs.indexOf(d.el);
+    const order=secs.map(s=>s.dataset.g);for(const g of G)if(!order.includes(g.name))order.push(g.name);G=await api('api/groups',{order});render();
+    toast(pos<lastSky?'Sky\u2019s categories always come first: your group goes after them':'Group order saved');refreshSoon();return}
   const sec=d.el.closest('.sec');
   if(sec.dataset.vk){const order=$$('.ch',sec).map(r=>r.dataset.k);V=await api('api/vod',{order});render();toast('Order saved: sent to your TVs');return}
   const to=sec.dataset.g,key=d.el.dataset.k,c=byKey(key);
