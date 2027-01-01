@@ -75,3 +75,9 @@ Each TV has `sensor.nebula_<tv>_now_playing` (channel or title, programme, pause
 ## Buffering watchdog
 
 Nebula (build 304 or later) reports every stall and failed stream. If one channel keeps buffering (3 stalls or 2 failures within 20 minutes) it's moved to a steadier version for six hours, then tried again. If several channels buffer at once, that's the connection (VPN or broadband), so nothing is moved and you get an alert instead. `sensor.nebula_stream_health` shows good / some buffering / struggling, the worst channels, stalls per login and what was moved today. Switches are under **Tidy up → Buffering watchdog**.
+
+## VPN for the organiser
+
+**Setup → VPN for the organiser**: paste a WireGuard file from Surfshark (surfshark.com → VPN → Manual setup → Router → WireGuard: generate a key pair, choose a location, download). Everything the organiser sends to your IPTV provider, the channel check included, then goes through Surfshark. Your home network, Home Assistant, Tailscale and the TVs are reached directly, and the rest of Home Assistant (Ring, Tado, Alexa) isn't affected. The internet is only reachable through the VPN, so if it drops nothing goes out without it, and the organiser waits until it's back. `binary_sensor.nebula_organiser_vpn` shows whether it's connected.
+
+The add-on needs network admin rights for this, so Home Assistant shows a lower security rating for it.

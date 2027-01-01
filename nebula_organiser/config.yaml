@@ -1,8 +1,8 @@
 name: Nebula Organiser
-version: "2.3.0"
+version: "2.4.0"
 slug: nebula_organiser
 description: Your Sky-style channel list and tidy TV guide for every Nebula TV
-url: https://github.com/ibirchley/nebula-addons
+url: https://github.com/ibirchley/Nebula-TV
 arch:
   - amd64
   - aarch64
@@ -10,6 +10,10 @@ init: false
 startup: application
 boot: auto
 homeassistant_api: true
+privileged:
+  - NET_ADMIN
+devices:
+  - /dev/net/tun
 ingress: true
 ingress_port: 8799
 panel_icon: mdi:television-guide

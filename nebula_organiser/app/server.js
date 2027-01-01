@@ -168,13 +168,17 @@ const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;
 const xesc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const X = require('./extras')({ CACHE, DATA, log, walkXml, attr, unesc });
 const P = require('./push')({ CACHE, DATA, log });
+const VPN = require('./vpn')({ DATA, log });
+const vpnWait = () => VPN.blocked(cfg);   // VPN switched on but not connected: nothing goes to the provider
+VPN.apply(cfg).then(() => { if (cfg.server && !lineup && !vpnWait()) setTimeout(() => refresh(), 2000); }).catch(e => log('vpn', e.message));
+setInterval(() => { if (cfg.vpn && cfg.vpn.on) VPN.status().then(async s2 => { if (!s2.up && cfg.vpn.conf) await VPN.apply(cfg); }).catch(() => { }); }, 60000);
 const Lw = require('./lib')({ CACHE, log });
 const VL = require('./vodlib')({ CACHE, DATA, log });
 const shownSet = () => new Set(vodState().filter(c => c.shown).map(c => c.key));
 const vodBuild = () => { try { return VL.build(shownSet(), Lw.get()); } catch (e) { log('catalogue', e.message); return false; } };
 let libJob = false;
 async function runLibJob(force) {   // posters and details: slow and steady, never in the way
-  if (libJob || !VL.hasRaw() || cfg.vodPrep === false) return; libJob = true;
+  if (libJob || !VL.hasRaw() || cfg.vodPrep === false || vpnWait()) return; libJob = true;
   try {
     const step = t => { VL.st.msg = t; };
     await VL.posters(shownSet(), Lw.get(), +cfg.posterMax || 3000, step); vodBuild(); pushAll(1000);
@@ -195,7 +199,7 @@ async function freeLogin() {   // {max, active} of the login the check will use 
 }
 const checkUrl = c => { const [u, p] = checkCred || [cfg.user, cfg.pass]; return `${base()}/live/${encodeURIComponent(u)}/${encodeURIComponent(p)}/${c.key}.${cfg.ext === 'm3u8' ? 'm3u8' : 'ts'}`; };
 async function runCheck() {
-  if (!lineup || C.st.running) return;
+  if (!lineup || C.st.running || vpnWait()) return;
   const byKey = new Map(items.map(c => [c.key, c]));
   const dead = await C.run({
     list: lineup.list,
@@ -211,7 +215,7 @@ async function runCheck() {
 }
 // Every 45 minutes: try the broken versions again, best picture first, and switch back as soon as one works
 async function runRecheck() {
-  if (!lineup || C.st.running || cfg.check === false) return;
+  if (!lineup || C.st.running || cfg.check === false || vpnWait()) return;
   const byKey = new Map(items.map(c => [c.key, c])), dead = C.st.dead || {}, want = [];
   for (const c of lineup.list) for (const k of lineup.alts[c.num] || [c.key]) if (dead[k] && byKey.has(k)) want.push(byKey.get(k));
   if (!want.length) return;
@@ -277,7 +281,7 @@ setInterval(() => nowPlaying().catch(() => { }), 20000);
 let acct = { a: null, b: null, at: 0 }, refreshFails = 0;
 async function sensors() {
   if (!HA.on()) return;
-  if (Date.now() - acct.at > 4 * 60e3 && cfg.server) { acct = { a: await loginInfo(cfg.user, cfg.pass), b: cfg.user2 ? await loginInfo(cfg.user2, cfg.pass2) : null, at: Date.now() }; }
+  if (Date.now() - acct.at > 4 * 60e3 && cfg.server && !vpnWait()) { acct = { a: await loginInfo(cfg.user, cfg.pass), b: cfg.user2 ? await loginInfo(cfg.user2, cfg.pass2) : null, at: Date.now() }; }
   const k = C.st, L = lineup ? lineup.list : [];
   await HA.state('sensor.nebula_organiser_channels', L.length, { friendly_name: 'Nebula channels', icon: 'mdi:television-classic', unit_of_measurement: 'channels', working: k.ok || 0, swapped: k.swapped || 0, not_working: k.none || 0, with_guide: L.filter(c => c.guideOk).length, last_check: k.t ? new Date(k.t).toISOString() : null, last_refresh: cfg.lastRefresh ? new Date(cfg.lastRefresh).toISOString() : null });
   const exp = (acct.a && acct.a.exp) || 0;
@@ -287,7 +291,8 @@ async function sensors() {
   const tvs = cfg.tvs || [];
   await HA.state('sensor.nebula_tvs', tvs.filter(t => tvPage[t.id] && tvPage[t.id].at).length, { friendly_name: 'Nebula TVs reachable', icon: 'mdi:television', ...Object.fromEntries(tvs.map(t => [t.name, tvPage[t.id] && tvPage[t.id].at ? (tvPage[t.id].playing ? 'watching' : (tvPage[t.id].page || 'on')) : 'off'])) });
   { const w = WD.summary(); await HA.state('sensor.nebula_stream_health', w.health, { friendly_name: 'IPTV stream health', icon: w.health === 'good' ? 'mdi:check-network' : w.health === 'struggling' ? 'mdi:network-strength-1-alert' : 'mdi:network-strength-3', detail: w.why || null, stalls_last_24h: w.stalls24, worst_channels: w.worst, stalls_by_login: w.byLogin, moved_today: w.moved.map(x => `${x.num} ${x.name}`), channels_on_steadier_version: w.flaky }); }
-  const why = [state.error && 'Refresh: ' + state.error, k.blocked && 'Channel check couldn\u2019t reach the streams', ...tvs.filter(t => { const x = P.status[t.id]; return x && !x.ok && Date.now() - x.at < 3600e3; }).map(t => t.name + ': ' + P.status[t.id].msg)].filter(Boolean);
+  if (cfg.vpn && cfg.vpn.on) await HA.state('binary_sensor.nebula_organiser_vpn', VPN.st.connected ? 'on' : 'off', { friendly_name: 'Nebula Organiser VPN', device_class: 'connectivity', server: VPN.st.endpoint || null, exit_ip: VPN.st.exitIp || null, last_handshake: VPN.st.hand ? new Date(VPN.st.hand).toISOString() : null });
+  const why = [vpnWait() && 'VPN not connected (the organiser is waiting for it)', state.error && 'Refresh: ' + state.error, k.blocked && 'Channel check couldn\u2019t reach the streams', ...tvs.filter(t => { const x = P.status[t.id]; return x && !x.ok && Date.now() - x.at < 3600e3; }).map(t => t.name + ': ' + P.status[t.id].msg)].filter(Boolean);
   await HA.state('binary_sensor.nebula_organiser_problem', why.length ? 'on' : 'off', { friendly_name: 'Nebula Organiser problem', device_class: 'problem', reasons: why });
   // alerts, at most once a day each
   const today = new Date().toDateString(); cfg.alertDay = cfg.alertDay || {};
@@ -469,6 +474,7 @@ async function extrasStep(force, only) {
 async function refresh(full) {
   if (state.busy) return;
   if (!cfg.server || !cfg.user) { state.error = 'Add your provider details in Settings first'; return; }
+  if (vpnWait()) { state.error = 'Waiting for the VPN to connect: nothing is sent to your provider without it'; return; }
   state.busy = true; state.error = '';
   try {
     await fetchChannels();
@@ -601,6 +607,7 @@ function publicState() {
     counts: lineup ? { list: lineup.list.length, spare: lineup.spare.length, noGuide: lineup.list.filter(c => !c.guideOk).length, guide: Object.keys(guide).length, all: items.length } : null,
     extGuide: cfg.extGuide !== false, usLocal: cfg.usLocal !== false, logos: cfg.logos !== false, logoExtra: cfg.logoExtra !== false, guideDays: +cfg.guideDays || 7, extraGuides: cfg.extraGuides || [],
     watchdog: Object.assign({ on: cfg.watchdog !== false, alert: cfg.alertBuffer !== false }, WD.summary()),
+    vpn: { on: !!(cfg.vpn && cfg.vpn.on), hasConf: !!(cfg.vpn && cfg.vpn.conf), up: VPN.st.up, connected: VPN.st.connected, hand: VPN.st.hand, exitIp: VPN.st.exitIp, endpoint: VPN.st.endpoint, err: VPN.st.err, rx: VPN.st.rx, tx: VPN.st.tx },
     ha: { on: HA.on(), alerts: cfg.alerts !== false, alertCheck: cfg.alertCheck !== false, notifyService: cfg.notifyService || 'script.notify_family' },
     share: { sync: cfg.sync !== false, sport: cfg.sport !== false, scoresAt: SP.st.at, scoresErr: SP.st.err, pages: Object.fromEntries((cfg.tvs || []).map(t => [t.id, tvPage[t.id] || null])) },
     vodPrep: { on: cfg.vodPrep !== false, posterMax: +cfg.posterMax || 3000, posters: VL.st.posters, details: VL.st.details, films: (VL.st.counts || {}).films || 0, series: (VL.st.counts || {}).series || 0, running: libJob, msg: VL.st.msg || '', at: cfg.libJobAt || 0 },
@@ -795,6 +802,16 @@ const server = http.createServer(async (req, res) => {
       state.busy = true;
       (async () => { try { await extrasStep(true, b.what); await writeGuide(); } catch (e) { state.error = String(e.message || e); } finally { state.busy = false; state.step = ''; } })();
       return json(res, { ok: true });
+    }
+    if (p === '/api/vpn' && req.method === 'POST') {   // the WireGuard file is kept in the add-on and never sent back
+      const b = await body(req); cfg.vpn = cfg.vpn || {};
+      if (typeof b.conf === 'string' && b.conf.trim()) { const e = VPN.check(b.conf); if (e) return json(res, { ok: false, msg: e }); cfg.vpn.conf = b.conf.trim(); }
+      if ('on' in b) cfg.vpn.on = !!b.on;
+      if (b.forget) { cfg.vpn = { on: false }; }
+      writeJSON(F.cfg, cfg);
+      const st2 = await VPN.apply(cfg);
+      if (cfg.vpn.on && st2.connected && cfg.server && !state.busy) setTimeout(() => refresh(), 1000);
+      return json(res, { ok: !cfg.vpn.on || st2.connected, msg: !cfg.vpn.on ? 'VPN off: the organiser uses your broadband directly' : st2.connected ? `Connected through ${st2.endpoint}${st2.exitIp ? ' (' + st2.exitIp + ')' : ''}` : (st2.err || 'Not connected yet: the organiser sends nothing to your provider until it is') });
     }
     if (p === '/api/check' && req.method === 'POST') {
       const b = await body(req);
