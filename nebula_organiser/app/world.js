@@ -443,4 +443,4 @@ function suggest(c, cfg, used) {
   return { num: free(R[0], R[1]) || free(800, 949), why: 'next free number, not a Sky one' };
 }
 
-module.exports = { country, nkey, clean, build, suggest, settings, blockEnd, COUNTRIES, dtv };
+module.exports = { US_GENRE, country, nkey, clean, build, suggest, settings, blockEnd, COUNTRIES, dtv };

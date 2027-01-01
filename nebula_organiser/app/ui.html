@@ -2,232 +2,345 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Nebula Organiser</title>
 <style>
-:root{--bg:#08141F;--card:#0F2030;--line:#1E3447;--text:#E6F0F5;--muted:#8FA8B8;--teal:#3DDCC4;--red:#FF6B6B;--amber:#F5B942}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-header{position:sticky;top:0;z-index:5;background:rgba(8,20,31,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:12px 16px}
-.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-h1{font-size:19px;margin:0;font-weight:800;letter-spacing:.2px}
-h1 span{color:var(--teal)}
-.status{color:var(--muted);font-size:13px;flex:1;min-width:160px}
+:root{--bg:#08141F;--card:#0F2030;--card2:#132838;--line:#1E3447;--text:#E6F0F5;--muted:#8FA8B8;--teal:#3DDCC4;--red:#FF6B6B;--amber:#F5B942;--nav:64px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 16px)}
+header{position:sticky;top:0;z-index:20;background:rgba(8,20,31,.97);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 14px}
+.top{display:flex;align-items:center;gap:10px}
+h1{font-size:18px;margin:0;font-weight:800;flex:1}h1 span{color:var(--teal)}
+.status{color:var(--muted);font-size:12.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .status.err{color:var(--red)}
-.tabs{display:flex;gap:6px;margin-top:10px;overflow-x:auto}
-.tab{background:none;border:1px solid var(--line);color:var(--muted);padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap;font:inherit}
-.tab.on{background:var(--teal);border-color:var(--teal);color:#04201B;font-weight:700}
-main{padding:14px 16px 80px;max-width:1100px;margin:0 auto}
-button.btn{background:var(--teal);color:#04201B;border:0;border-radius:10px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer}
-button.ghost{background:none;border:1px solid var(--line);color:var(--text)}
-button.danger{background:none;border:1px solid var(--red);color:var(--red)}
-button:disabled{opacity:.5}
-input,select{background:#0B1A27;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 11px;font:inherit;width:100%}
+.ibtn{background:var(--card);border:1px solid var(--line);color:var(--text);width:40px;height:40px;border-radius:12px;font-size:18px;display:grid;place-items:center;cursor:pointer}
+main{padding:12px 12px 0;max-width:760px;margin:0 auto}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(11,26,39,.98);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;height:var(--nav);background:none;border:0;color:var(--muted);font:600 12px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer}
+nav button i{font-style:normal;font-size:21px;line-height:1}
+nav button.on{color:var(--teal)}
+nav .badge{background:var(--amber);color:#1a1200;border-radius:999px;font-size:10px;padding:0 5px;margin-left:2px}
+input,select,textarea{background:#0B1A27;border:1px solid var(--line);color:var(--text);border-radius:12px;padding:11px 12px;font:inherit;width:100%}
 input:focus,select:focus{outline:2px solid var(--teal);outline-offset:-1px}
-.bar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
-.bar input{flex:1;min-width:180px}
-.chk{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:14px;white-space:nowrap}
-.chk input{width:auto}
-.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px;color:var(--muted)}
-.stat b{display:block;color:var(--text);font-size:18px}
-.row{display:grid;grid-template-columns:54px 40px 1fr auto;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer}
-.row:hover{background:#0F2233}
-.num{font-weight:800;color:var(--teal);font-variant-numeric:tabular-nums}
-.logo{width:40px;height:28px;object-fit:contain;background:#0B1A27;border-radius:6px}
+.btn{background:var(--teal);color:#04201B;border:0;border-radius:12px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--text)}
+.btn.sm{padding:7px 12px;font-size:14px;border-radius:10px}
+.btn.red{background:none;border:1px solid var(--red);color:var(--red)}
+.btn:disabled{opacity:.45}
+.search{position:sticky;top:64px;z-index:10;background:var(--bg);padding:2px 0 8px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+.chip{border:1px solid var(--line);background:none;color:var(--muted);border-radius:999px;padding:6px 12px;font:600 13px system-ui;white-space:nowrap;cursor:pointer}
+.chip.on{background:var(--teal);border-color:var(--teal);color:#04201B}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:16px;margin-bottom:10px;overflow:hidden}
+.sec.dragging{opacity:.35}
+.gh{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 4px;min-height:52px;cursor:pointer;user-select:none}
+.gh b{flex:1;font-size:15.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gh small{color:var(--muted);font-size:12.5px}
+.gh .fold{color:var(--muted);transition:transform .2s;width:20px;text-align:center}
+.sec.shut .fold{transform:rotate(-90deg)}
+.sec.shut .chs{display:none}
+.sec.drop-into{outline:2px dashed var(--teal);outline-offset:-2px}
+.chs{border-top:1px solid var(--line);min-height:8px}
+.ch{display:grid;grid-template-columns:34px 62px 38px 1fr 30px 36px;align-items:center;gap:6px;min-height:56px;padding:4px 4px 4px 0;border-bottom:1px solid var(--line);background:var(--card)}
+.ch:last-child{border-bottom:0}
+.ch.dragging{opacity:.3}
+.ch.flat{grid-template-columns:62px 38px 1fr 30px 36px;padding-left:8px}
+.handle{touch-action:none;display:grid;place-items:center;height:48px;color:#557085;font-size:20px;cursor:grab;user-select:none}
+.num{font-weight:800;color:var(--teal);font-variant-numeric:tabular-nums;font-size:16px;padding:8px 4px;border-radius:8px;text-align:center;cursor:text}
+.num:active,.nm b:active{background:#173247}
+.ch input.ed{padding:7px 8px;font-size:15px;border-radius:8px}
+.logo{width:38px;height:28px;object-fit:contain;background:#0B1A27;border-radius:6px}
 .nm{min-width:0}
-.nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nm small{color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chip{font-size:12px;padding:3px 9px;border-radius:999px;white-space:nowrap}
-.g-ok{background:rgba(61,220,196,.14);color:var(--teal)}
-.g-auto{background:rgba(245,185,66,.14);color:var(--amber)}
-.g-no{background:rgba(255,107,107,.14);color:var(--red)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-.card h2{font-size:16px;margin:0 0 12px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-label{display:block;font-size:13px;color:var(--muted)}
-label input,label select{margin-top:4px}
-.link{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:#0B1A27;border:1px solid var(--line);border-radius:10px;padding:9px;word-break:break-all;margin:6px 0}
-.hint{color:var(--muted);font-size:13px;margin:6px 0 0}
-.empty{color:var(--muted);text-align:center;padding:40px 10px}
-dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;width:min(560px,94vw);padding:0}
-dialog::backdrop{background:rgba(0,0,0,.6)}
-.dh{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}
-.dh img{width:48px;height:32px;object-fit:contain}
-.db{padding:14px 16px;display:grid;gap:12px;max-height:70vh;overflow:auto}
-.df{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-.pick{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:10px}
-.pick div{padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px}
-.pick div:hover{background:#13293B}
+.nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:15px;border-radius:6px;cursor:text}
+.nm small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:10px;height:10px;border-radius:50%;justify-self:center}
+.d-ok{background:var(--teal)}.d-auto{background:var(--amber)}.d-no{background:var(--red)}
+.more{background:none;border:0;color:var(--muted);font-size:20px;height:44px;cursor:pointer}
+.clash{grid-column:1/-1;background:#2A2410;color:var(--amber);font-size:13.5px;border-radius:10px;padding:8px 10px;margin:0 6px 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.clash span{flex:1;min-width:150px}
+.ghost-row{position:fixed;z-index:100;pointer-events:none;box-shadow:0 14px 40px rgba(0,0,0,.55);border:1px solid var(--teal);border-radius:12px;opacity:.96}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.card h2{font-size:16.5px;margin:0 0 6px}
+.hint{color:var(--muted);font-size:13.5px;margin:4px 0 10px}
+.row2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row2>*{flex:1}
+.item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .nm{flex:1}
+.cc{font-size:10.5px;font-weight:800;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-left:5px;vertical-align:1px}
+.check{width:22px;height:22px;accent-color:var(--teal);flex:none}
+label.f{display:block;font-size:13px;color:var(--muted);margin-bottom:10px}
+label.f input,label.f select{margin-top:4px}
+.sw{display:flex;align-items:center;gap:10px;padding:8px 0}
+.sw input{width:22px;height:22px;accent-color:var(--teal)}
+.link{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#0B1A27;border:1px solid var(--line);border-radius:10px;padding:9px;word-break:break-all;margin:6px 0}
+.code{font-size:46px;font-weight:800;letter-spacing:8px;color:var(--teal);text-align:center;margin:8px 0}
+.empty{color:var(--muted);text-align:center;padding:36px 10px}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;opacity:0;pointer-events:none;transition:.2s}
+.sheet-bg.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:61;background:var(--card2);border-radius:20px 20px 0 0;border-top:1px solid var(--line);max-height:88vh;overflow:auto;transform:translateY(105%);transition:transform .25s;padding:8px 14px calc(18px + env(safe-area-inset-bottom));max-width:760px;margin:0 auto}
+.sheet.on{transform:none}
+.grab{width:42px;height:5px;border-radius:9px;background:#3A5569;margin:4px auto 12px}
+.pick{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:6px}
+.pick div{padding:11px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14.5px}
+.pick div.on{background:#1B3B4F}
 .pick small{color:var(--muted)}
-.sel{background:#123247!important;outline:1px solid var(--teal)}
-.selbar{position:sticky;bottom:0;background:var(--card);border:1px solid var(--teal);border-radius:14px;padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
-.selbar select,.selbar input{flex:1;min-width:150px;width:auto}
-.cc{font-size:11px;font-weight:800;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 5px;margin-left:6px;vertical-align:middle}
-.grow{display:flex;gap:8px;align-items:center;padding:9px 10px;border-bottom:1px solid var(--line)}
-.grow b{flex:1}.grow small{color:var(--muted)}
-.grow button{padding:5px 10px;border-radius:8px;font-size:13px}
-.ctry{display:grid;grid-template-columns:1fr 110px 90px;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
-.warn{color:var(--amber);font-size:13px}
-.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--teal);color:#04201B;padding:10px 18px;border-radius:999px;font-weight:700;opacity:0;transition:.25s;pointer-events:none}
-.toast.on{opacity:1}
-@media(max-width:560px){.row{grid-template-columns:44px 34px 1fr}.row .chip{grid-column:3;justify-self:start}}
+.toast{position:fixed;left:50%;bottom:calc(var(--nav) + 16px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#E6F0F5;color:#08141F;padding:11px 16px;border-radius:14px;font-weight:700;font-size:14.5px;opacity:0;transition:.25s;pointer-events:none;z-index:90;display:flex;gap:14px;align-items:center;max-width:92vw}
+.toast.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
+.toast button{background:none;border:0;color:#0A8F7E;font:800 14.5px system-ui;cursor:pointer;padding:0}
+.wiz{position:fixed;inset:0;z-index:80;background:var(--bg);overflow:auto;padding:20px 16px calc(30px + env(safe-area-inset-bottom))}
+.wiz .in{max-width:560px;margin:0 auto}
+.steps{display:flex;gap:6px;margin:6px 0 18px}.steps i{flex:1;height:4px;border-radius:9px;background:var(--line)}.steps i.on{background:var(--teal)}
+.wiz h2{font-size:24px;margin:0 0 6px}
+.ok{color:var(--teal)}.err{color:var(--red)}
+.spin{width:38px;height:38px;border:4px solid var(--line);border-top-color:var(--teal);border-radius:50%;animation:sp 1s linear infinite;margin:26px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
-<header>
-  <div class="top">
-    <h1>Nebula <span>Organiser</span></h1>
-    <div class="status" id="status">Loading…</div>
-    <button class="btn" id="refresh">Refresh now</button>
-  </div>
-  <div class="tabs">
-    <button class="tab on" data-t="list">Channel list</button>
-    <button class="tab" data-t="spare">Not in the list</button>
-    <button class="tab" data-t="groups">Groups</button>
-    <button class="tab" data-t="set">Settings &amp; TV links</button>
-  </div>
-</header>
+<header><div class="top"><div style="flex:1;min-width:0"><h1>Nebula <span>Organiser</span></h1><div class="status" id="status">Loading…</div></div><button class="ibtn" id="refresh" title="Refresh from your provider">⟳</button></div></header>
 <main id="main"></main>
-<dialog id="dlg"></dialog>
+<nav id="nav">
+  <button data-t="list" class="on"><i>☰</i>My list</button>
+  <button data-t="add"><i>＋</i>Add</button>
+  <button data-t="tidy"><i>✦</i><span>Tidy up<span class="badge" id="tbadge" hidden></span></span></button>
+  <button data-t="set"><i>⚙</i>Setup</button>
+</nav>
+<div class="sheet-bg" id="sbg"></div><div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
+<div id="wiz"></div>
 <script>
-const $=s=>document.querySelector(s);
+const $=s=>document.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(r=>r.json());
-let S={},L={list:[],spare:[]},tab='list',q='',noGuide=false,sq='',cf='',selMode=false,SEL=new Set(),G=[];
+let S={},L={list:[],spare:[]},G=[],tab='list',q='',filt='all',FIX=null;
+let shut=new Set();try{shut=new Set(JSON.parse(localStorage.getItem('org.shut')||'[]'))}catch{}
+const saveShut=()=>{try{localStorage.setItem('org.shut',JSON.stringify([...shut]))}catch{}};
 const CN=c=>({uk:'UK',us:'USA'}[c]||((S.countries||[]).find(x=>x.code===c)||{}).name||String(c||'').toUpperCase());
-async function loadGroups(){G=await api('api/groups')}
-const reload=()=>setTimeout(()=>Promise.all([loadList(),loadGroups(),loadState()]).then(render),1200);
-const groupList=()=>`<datalist id="glist">${G.map(g=>`<option value="${esc(g.name)}">`).join('')}</datalist>`;
-function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1800)}
+function toast(t,btn,fn){const e=$('#toast');e.innerHTML=`<span>${esc(t)}</span>${btn?`<button>${esc(btn)}</button>`:''}`;if(btn)e.querySelector('button').onclick=()=>{e.classList.remove('on');fn()};e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),btn?5000:2200)}
 function ago(t){if(!t)return 'never';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'}
-async function loadState(){S=await api('api/state');const st=$('#status');
-  st.className='status'+(S.error?' err':'');
-  st.textContent=S.busy?(S.step||'Working')+'…':S.error?S.error:S.counts?`${S.counts.list} channels in your list · updated ${ago(S.lastRefresh)}`:'Add your provider in Settings to start';
-  $('#refresh').disabled=S.busy}
-async function loadList(){L=await api('api/lineup')}
-async function tick(){const was=S.busy;await loadState();if(was&&!S.busy){await loadList();render()}}
-setInterval(tick,3000);
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));render()});
-$('#refresh').onclick=async()=>{await api('api/refresh',{});toast('Refreshing from your provider');tick()};
+async function loadState(){S=await api('api/state');const st=$('#status');st.className='status'+(S.error?' err':'');
+  st.textContent=S.busy?(S.step||'Working')+'…':S.error?S.error:S.counts?`${S.counts.list} channels · ${S.counts.list-S.counts.noGuide} with a guide · updated ${ago(S.lastRefresh)}`:'Not set up yet';
+  $('#refresh').disabled=S.busy;const b=$('#tbadge');if(S.counts&&S.counts.noGuide){b.hidden=false;b.textContent=S.counts.noGuide}else b.hidden=true}
+async function loadAll(){const r=await Promise.all([api('api/lineup'),api('api/groups'),loadState()]);L=r[0];G=r[1]}
+let busyWas=false;setInterval(async()=>{await loadState();if(busyWas&&!S.busy){await loadAll();FIX=null;PG=null;if(!dragging&&!editing)render()}if(W.step===3)wizRender();busyWas=S.busy},3000);
+$$('#nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));window.scrollTo(0,0);render()});
+$('#refresh').onclick=async()=>{await api('api/refresh',{});busyWas=true;toast('Refreshing from your provider');loadState()};
+let soon;const refreshSoon=(ms)=>{clearTimeout(soon);soon=setTimeout(async()=>{await loadAll();FIX=null;if(!dragging&&!editing)render()},ms||400)};
 
-function render(){const m=$('#main');
-  if(tab==='list'){
-    const c=S.counts;
-    const ccs=[...new Set(L.list.map(x=>x.country||'uk'))];
-    const rows=L.list.filter(x=>(!cf||(x.country||'uk')===cf)&&(!noGuide||!x.guideOk)&&(!q||(x.name+' '+x.rawName+' '+x.num+' '+x.group).toLowerCase().includes(q)));
-    m.innerHTML=`${c?`<div class="stats"><div class="stat"><b>${c.list}</b>in your list</div><div class="stat"><b>${c.list-c.noGuide}</b>with a guide</div><div class="stat"><b>${c.noGuide}</b>no guide</div><div class="stat"><b>${c.spare}</b>not in the list</div></div>`:''}
-    <div class="bar"><input id="q" placeholder="Search by name, number or group" value="${esc(q)}">${ccs.length>1?`<select id="cf" style="width:auto"><option value="">All countries</option>${ccs.map(c=>`<option value="${c}" ${cf===c?'selected':''}>${esc(CN(c))}</option>`).join('')}</select>`:''}<label class="chk"><input type="checkbox" id="ng" ${noGuide?'checked':''}> Only ones with no guide</label><button class="ghost btn" id="selb" style="padding:8px 12px">${selMode?'Done':'Select'}</button></div>
-    <div>${rows.length?rows.map(x=>`<div class="row${SEL.has(x.key)?' sel':''}" data-k="${esc(x.key)}"><div class="num">${x.num}</div><img class="logo" loading="lazy" src="${esc(x.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b>${esc(x.name)}${x.manual?' ✎':''}${x.country&&x.country!=='uk'?`<span class="cc">${esc(CN(x.country))}</span>`:''}</b><small>${esc(x.group)} · ${esc(x.rawName)}</small></div>${x.guideOk?(x.guideAuto?'<span class="chip g-auto">Guide matched</span>':'<span class="chip g-ok">Guide</span>'):'<span class="chip g-no">No guide</span>'}</div>`).join(''):`<div class="empty">${S.counts?'Nothing matches':'No channels yet. Add your provider in Settings &amp; TV links.'}</div>`}</div>`;
-    const qi=$('#q');qi.oninput=()=>{q=qi.value.toLowerCase();const p=qi.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
-    $('#ng').onchange=e=>{noGuide=e.target.checked;render()};
-    if($('#cf'))$('#cf').onchange=e=>{cf=e.target.value;render()};
-    $('#selb').onclick=()=>{selMode=!selMode;SEL.clear();render()};
-    m.querySelectorAll('.row').forEach(r=>r.onclick=()=>{if(selMode){const k=r.dataset.k;SEL.has(k)?SEL.delete(k):SEL.add(k);r.classList.toggle('sel');selBar();return}edit(L.list.find(x=>x.key===r.dataset.k))});
-    if(selMode){m.insertAdjacentHTML('beforeend','<div class="selbar" id="sbar"></div>');selBar()}
-  }
-  else if(tab==='spare'){
-    const rows=L.spare.filter(x=>!sq||(x.name+' '+x.group).toLowerCase().includes(sq)).slice(0,300);
-    m.innerHTML=`
-    <p class="hint" style="margin:0 0 12px">Channels from your provider that aren't in your list. Tap one and it suggests a free number that won't clash with Sky's.</p>
-    <div class="bar"><input id="sq" placeholder="Search ${L.spare.length} channels" value="${esc(sq)}"></div>
-    <div>${rows.map(x=>`<div class="row" data-k="${esc(x.key)}"><div class="num">–</div><img class="logo" loading="lazy" src="${esc(x.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b>${esc(x.name)}${x.country&&x.country!=='uk'?`<span class="cc">${esc(CN(x.country))}</span>`:''}</b><small>${esc(x.group)}</small></div>${x.hidden?'<span class="chip g-no">Hidden</span>':'<span class="chip g-auto">Add</span>'}</div>`).join('')||'<div class="empty">Nothing here</div>'}</div>`;
-    const si=$('#sq');si.oninput=()=>{sq=si.value.toLowerCase();const p=si.selectionStart;render();const n=$('#sq');n.focus();n.setSelectionRange(p,p)};
-    m.querySelectorAll('.row').forEach(r=>r.onclick=()=>addSpare(L.spare.find(x=>x.key===r.dataset.k)));
-  }
-  else if(tab==='groups'){
-    m.innerHTML=`<p class="hint" style="margin:0 0 12px">Groups are how Nebula sorts your channels. Move one up or down to change the order on the TV, rename any group, or make your own and use <b>Select</b> on the channel list to move channels into it.</p>
-    <div class="bar"><input id="gnew" placeholder="New group name, e.g. Kids' favourites"><button class="btn" id="gadd">Make group</button></div>
-    <div class="card" style="padding:4px 6px">${G.map((g,i)=>`<div class="grow" data-i="${i}"><b>${esc(g.name)}</b><small>${g.count} channel${g.count===1?'':'s'}${g.custom?' · yours':''}</small><button class="ghost btn" data-a="up" ${i?'':'disabled'}>↑</button><button class="ghost btn" data-a="down" ${i<G.length-1?'':'disabled'}>↓</button><button class="ghost btn" data-a="ren">Rename</button>${g.custom?'<button class="danger btn" data-a="del">Delete</button>':''}</div>`).join('')||'<div class="empty">No groups yet</div>'}</div>`;
-    $('#gadd').onclick=async()=>{const v=$('#gnew').value.trim();if(!v)return;G=await api('api/groups',{add:v});render();toast('Group made. Use Select on the channel list to fill it')};
-    m.querySelectorAll('.grow button').forEach(b=>b.onclick=async()=>{const i=+b.closest('.grow').dataset.i,g=G[i];const a=b.dataset.a;
-      if(a==='up'||a==='down'){const o=G.map(x=>x.name);const j=a==='up'?i-1:i+1;[o[i],o[j]]=[o[j],o[i]];G=await api('api/groups',{order:o});render()}
-      if(a==='ren'){const to=prompt('New name for '+g.name,g.name);if(to&&to.trim()&&to.trim()!==g.name){G=await api('api/groups',{rename:{from:g.name,to:to.trim()}});render();toast('Renamed');loadList()}}
-      if(a==='del'){if(!confirm('Delete '+g.name+'? Its channels go back to their usual groups.'))return;G=await api('api/groups',{remove:g.name});render();loadList()}});
-  }
-  else{
-    const home=`http://${location.hostname}:8799/list/${S.token}`;
-    m.innerHTML=`<div class="card"><h2>Your IPTV provider</h2><div class="grid">
-      <label>Server address<input id="c_server" placeholder="http://example.com:8080" value="${esc(S.server)}"></label>
-      <label>Username<input id="c_user" value="${esc(S.user)}"></label>
-      <label>Password<input id="c_pass" type="password" placeholder="${S.hasPass?'Saved (leave blank to keep)':''}"></label></div>
-      <div class="grid" style="margin-top:12px">
-      <label>Your region (for BBC One / ITV)<select id="c_region">${(S.regions||[]).map(r=>`<option value="${r[0]}" ${r[0]===S.region?'selected':''}>${esc(r[1])}</option>`).join('')}</select></label>
-      <label>Picture quality to prefer<select id="c_quality"><option value="hd" ${S.quality==='hd'?'selected':''}>HD</option><option value="uhd" ${S.quality==='uhd'?'selected':''}>4K where there is one</option><option value="sd" ${S.quality==='sd'?'selected':''}>SD (saves data)</option></select></label>
-      <label>Stream type<select id="c_ext"><option value="ts" ${S.ext!=='m3u8'?'selected':''}>TS (usual)</option><option value="m3u8" ${S.ext==='m3u8'?'selected':''}>HLS (m3u8)</option></select></label>
-      <label>Refresh every<select id="c_hours">${[6,12,24].map(h=>`<option value="${h}" ${+S.refreshHours===h?'selected':''}>${h} hours</option>`).join('')}</select></label></div>
-      <div class="bar" style="margin:14px 0 0"><button class="btn" id="save">Save and refresh</button></div></div>
-    <div class="card"><h2>Other countries</h2>
-      <p class="hint" style="margin:0 0 8px">Sky's numbers stop at 999, so other countries sit above that and never clash. USA channels use DirecTV's numbers plus 1000 (CNN 1202, ESPN 1206). Each other country gets a block that runs up to the next one.</p>
-      ${(S.countries||[]).map(c=>`<div class="ctry" data-c="${c.code}"><div><b>${esc(c.name)}</b><div class="hint" style="margin:0">${c.channels} from your provider${c.on?` · ${c.inList} in your list${c.start?` · ${c.start}–${c.end}`:''}`:''}</div>${c.code==='us'?`<label class="chk" style="margin-top:4px"><input type="checkbox" data-k="extras" ${c.extras?'checked':''}> Also add US channels DirecTV doesn't have (1900s)</label>`:''}</div>
-        ${c.code==='us'?'<div class="hint">1000–1999</div>':`<input data-k="start" inputmode="numeric" value="${c.start||''}" placeholder="Start">`}
-        <label class="chk"><input type="checkbox" data-k="on" ${c.on?'checked':''}> Show</label></div>`).join('')||'<p class="hint">No other countries found at your provider yet.</p>'}
-      <div class="bar" style="margin:12px 0 0"><button class="btn" id="csave">Save countries</button></div></div>
-    <div class="card"><h2>Add to a TV with a code</h2>
-      <p class="hint">In Nebula: Settings → Playlists → Add playlist → <b>Nebula Organiser</b>. Type this Home Assistant's address and this code.</p>
-      <div style="font-size:44px;font-weight:800;letter-spacing:10px;color:var(--teal,#3ddcc4);margin:6px 0">${esc((S.pair&&S.pair.code||'').replace(/(\d{3})(\d{3})/,'$1 $2'))}</div>
-      <p class="hint">Address at home: <b>${esc(location.hostname)}</b> · away: your Tailscale address (starts 100.). The code changes every 15 minutes.</p>
-      <div class="bar" style="margin-top:10px"><button class="btn" id="newcode">New code</button></div></div>
-    <div class="card"><h2>Links for Nebula TV</h2>
-      <p class="hint">In Nebula: Settings → Playlists → add an M3U playlist with this address. The guide comes with it.</p>
-      <b style="font-size:13px">At home</b><div class="link">${esc(home)}/playlist.m3u</div>
-      <b style="font-size:13px">Away from home (Tailscale)</b><div class="link">http://YOUR-TAILSCALE-IP:8799/list/${esc(S.token)}/playlist.m3u</div>
-      <p class="hint">Your Tailscale address for Home Assistant is in the Tailscale add-on or app (starts 100.). The key in these links keeps the list private: if one gets shared, make a new key.</p>
-      <div class="bar" style="margin-top:10px"><button class="danger" id="newkey">Make a new key</button></div></div>`;
-    $('#save').onclick=async()=>{await api('api/config',{server:$('#c_server').value,user:$('#c_user').value,pass:$('#c_pass').value,region:$('#c_region').value,quality:$('#c_quality').value,ext:$('#c_ext').value,refreshHours:$('#c_hours').value,refresh:true});toast('Saved, refreshing');tick()};
-    if($('#csave'))$('#csave').onclick=async()=>{const o={};m.querySelectorAll('.ctry').forEach(r=>{const v={};r.querySelectorAll('input').forEach(i=>v[i.dataset.k]=i.type==='checkbox'?i.checked:+i.value);o[r.dataset.c]=v});
-      const st=Object.entries(o).filter(([k,v])=>v.on&&v.start).map(([,v])=>v.start);if(new Set(st).size<st.length){toast('Two countries have the same start number');return}
-      if(Object.values(o).some(v=>v.start&&(v.start<2000||v.start>9900))){toast('Start numbers go from 2000 to 9900');return}
-      await api('api/config',{countries:o});toast('Saved, rebuilding your list');reload()};
-    $('#newcode').onclick=async()=>{await api('api/config',{newCode:true});await loadState();render()};
-    $('#newkey').onclick=async()=>{if(!confirm('Make a new key? Every TV will need the new link.'))return;await api('api/config',{newToken:true});await loadState();render();toast('New key made')};
-  }
+// ---------- My list ----------
+const byKey=k=>L.list.find(x=>x.key===k);
+function chRow(c,flat){return `<div class="ch${flat?' flat':''}" data-k="${esc(c.key)}">${flat?'':'<div class="handle" title="Drag">⠿</div>'}<div class="num" data-e="num">${c.num}</div><img class="logo" loading="lazy" src="${esc(c.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b data-e="name">${esc(c.name)}</b><small>${c.country&&c.country!=='uk'?`<span class="cc" style="margin:0 4px 0 0">${esc(CN(c.country))}</span>`:''}${esc(c.guideOk?(c.guideName||'Guide'):'No guide yet')}${flat?' · '+esc(c.group):''}</small></div><span class="dot ${c.guideOk?(c.guideAuto?'d-auto':'d-ok'):'d-no'}" title="${c.guideOk?'Has a guide':'No guide'}"></span><button class="more" data-m="1" aria-label="More">⋯</button></div>`}
+function renderList(m){
+  const ccs=[...new Set(L.list.map(x=>x.country||'uk'))];
+  const chips=[['all','All'],['noguide',`No guide${S.counts&&S.counts.noGuide?' ('+S.counts.noGuide+')':''}`],...(ccs.length>1?ccs.map(c=>['c:'+c,CN(c)]):[])];
+  if(!L.list.length){m.innerHTML=`<div class="empty">${S.busy?'Building your list…':'No channels yet.'}<br><br>${S.busy?'':'<button class="btn" onclick="wizOpen()">Set up Nebula Organiser</button>'}</div>`;return}
+  const match=x=>(filt==='all'||(filt==='noguide'&&!x.guideOk)||(filt.startsWith('c:')&&(x.country||'uk')===filt.slice(2)))&&(!q||(x.name+' '+x.rawName+' '+x.num+' '+x.group).toLowerCase().includes(q));
+  const flat=q||filt!=='all';
+  let body='';
+  if(flat){const rows=L.list.filter(match).sort((a,b)=>a.num-b.num);body=rows.length?`<div class="sec"><div class="chs" style="border:0">${rows.map(c=>chRow(c,1)).join('')}</div></div>`:'<div class="empty">Nothing matches</div>'}
+  else{const by={};for(const c of L.list)(by[c.group]=by[c.group]||[]).push(c);
+    const names=G.map(g=>g.name).filter(n=>by[n]||G.find(g=>g.name===n&&g.custom));for(const n of Object.keys(by))if(!names.includes(n))names.push(n);
+    body=names.map(n=>{const list=(by[n]||[]).sort((a,b)=>a.num-b.num);const g=G.find(x=>x.name===n)||{};
+      return `<div class="sec${shut.has(n)?' shut':''}" data-g="${esc(n)}"><div class="gh"><div class="handle" data-gh="1" title="Drag group">⠿</div><span class="fold">▾</span><b>${esc(n)}</b><small>${list.length}${list.length?` · ${list[0].num}${list.length>1?'–'+list[list.length-1].num:''}`:''}</small><button class="more" data-gm="1">⋯</button></div><div class="chs">${list.map(c=>chRow(c)).join('')||'<div class="hint" style="padding:12px">Empty. Drag channels here.</div>'}</div></div>`}).join('')+
+      `<button class="btn ghost" style="width:100%;margin:4px 0 10px" id="newg">＋ New group</button><p class="hint" style="text-align:center">Drag ⠿ to reorder: numbers follow the order inside a group. Drag onto another group to move a channel there; it keeps its number. Tap a number or name to change it.</p>`}
+  m.innerHTML=`<div class="search"><input id="q" type="search" placeholder="Search ${L.list.length} channels" value="${esc(q)}"></div><div class="chips">${chips.map(([k,l])=>`<button class="chip${filt===k?' on':''}" data-f="${k}">${esc(l)}</button>`).join('')}</div>${body}`;
+  const qi=$('#q');qi.oninput=()=>{q=qi.value.toLowerCase().trim();const p=qi.selectionStart;render();const n=$('#q');n.focus();try{n.setSelectionRange(p,p)}catch{}};
+  $$('.chip',m).forEach(b=>b.onclick=()=>{filt=b.dataset.f;render()});
+  $$('.gh',m).forEach(h=>h.onclick=e=>{if(e.target.closest('.handle,.more'))return;const s=h.parentNode,n=s.dataset.g;s.classList.toggle('shut');s.classList.contains('shut')?shut.add(n):shut.delete(n);saveShut()});
+  $$('[data-gm]',m).forEach(b=>b.onclick=()=>groupSheet(b.closest('.sec').dataset.g));
+  $$('.ch',m).forEach(r=>{const c=byKey(r.dataset.k);
+    r.querySelector('[data-m]').onclick=()=>chSheet(c);
+    $$('[data-e]',r).forEach(el=>el.onclick=()=>inlineEdit(r,c,el.dataset.e))});
+  $$('.handle',m).forEach(h=>h.addEventListener('pointerdown',e=>dragStart(e,h)));
+  if($('#newg'))$('#newg').onclick=async()=>{const v=prompt('Name for the new group');if(!v||!v.trim())return;G=await api('api/groups',{add:v.trim()});render();toast('Group made. Drag channels into it')};
 }
+// Tap a number or name to change it in the list
+let editing=false;
+function inlineEdit(row,c,what){
+  if(editing)return;editing=true;const el=row.querySelector(`[data-e="${what}"]`);const old=what==='num'?String(c.num):c.name;
+  el.outerHTML=`<input class="ed" data-ed="${what}" ${what==='num'?'inputmode="numeric" pattern="[0-9]*"':''} value="${esc(old)}">`;
+  const i=row.querySelector('.ed');i.focus();i.select();let done=false;
+  const rowOf=()=>$(`.ch[data-k="${CSS.escape(c.key)}"]`);
+  const finish=async(save)=>{if(done)return;done=true;const v=i.value.trim();editing=false;
+    if(!save||v===old||!v){render();return}
+    if(what==='name'){await api('api/edit',{key:c.key,name:v===c.skyName?'':v});c.name=v;render();toast('Renamed');refreshSoon();return}
+    const n=+v;if(!n||n<1||n>9999){render();toast('Numbers go from 1 to 9999');return}
+    const r=await api(`api/numinfo?num=${n}&key=${encodeURIComponent(c.key)}`);
+    if(r.used){const other=L.list.find(x=>x.num===n&&x.key!==c.key);render();const rw=rowOf();if(!rw)return;
+      rw.insertAdjacentHTML('beforeend',`<div class="clash"><span>${n} is ${esc(r.used)}.</span><button class="btn sm" data-a="swap">Swap them</button><button class="btn sm ghost" data-a="x">Cancel</button></div>`);
+      rw.querySelector('[data-a=swap]').onclick=async()=>{const was=c.num;await api('api/edit',{key:c.key,num:n});if(other)await api('api/edit',{key:other.key,num:was});c.num=n;if(other)other.num=was;render();toast(`Swapped with ${r.used}`);refreshSoon()};
+      rw.querySelector('[data-a=x]').onclick=()=>render();return}
+    if(r.sky){render();const rw=rowOf();if(!rw)return;
+      rw.insertAdjacentHTML('beforeend',`<div class="clash"><span>${n} is Sky's number for ${esc(r.sky)}. If that channel turns up later, it won't get its number.</span><button class="btn sm" data-a="ok">Use it</button><button class="btn sm ghost" data-a="x">Cancel</button></div>`);
+      rw.querySelector('[data-a=ok]').onclick=async()=>{await api('api/edit',{key:c.key,num:n});c.num=n;render();refreshSoon()};rw.querySelector('[data-a=x]').onclick=()=>render();return}
+    const was=c.num;await api('api/edit',{key:c.key,num:n});c.num=n;render();toast(`Moved to ${n}`,'Undo',async()=>{await api('api/edit',{key:c.key,num:was});refreshSoon(50)});refreshSoon()};
+  i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();finish(true)}if(e.key==='Escape')finish(false)};i.onblur=()=>finish(true)}
 
-function dlgOpen(html){const d=$('#dlg');d.innerHTML=html;d.showModal();return d}
-function edit(c){
-  const d=dlgOpen(`<div class="dh"><img src="${esc(c.logo)}" onerror="this.style.display='none'"><div><b>${esc(c.name)}</b><div class="hint" style="margin:0">From your provider: ${esc(c.rawName)}</div></div></div>
-  <div class="db">
-    <div class="grid"><label>Number<input id="e_num" inputmode="numeric" value="${c.num}"></label><label>Name<input id="e_name" value="${esc(c.name)}"></label></div>
-    <label>Group<input id="e_group" list="glist" value="${esc(c.group)}"></label>${groupList()}<div class="warn" id="e_warn"></div>
-    <div><label>TV guide</label><div class="hint" style="margin:2px 0 6px">${c.guideOk?`Using: <b>${esc(c.guideName||c.epg)}</b>${c.guideAuto?' (matched by name)':''}`:'No guide for this channel yet'}</div>
-      <input id="e_gq" placeholder="Search the guide, e.g. ${esc(c.skyName||c.name)}"><div class="pick" id="e_gl"></div></div>
-    ${c.alts>1?`<div><label>Other versions of this channel (${c.alts})</label><div class="pick" id="e_alts"><div class="hint" style="padding:8px">Loading…</div></div></div>`:''}
-  </div>
-  <div class="df"><button class="danger" id="e_hide">Remove from list</button><button class="ghost" id="e_reset">Undo my changes</button><button class="ghost" id="e_close">Cancel</button><button class="btn" id="e_save">Save</button></div>`);
-  let epg;
-  const gq=d.querySelector('#e_gq'),gl=d.querySelector('#e_gl');
-  const search=async()=>{const r=await api('api/guide?q='+encodeURIComponent(gq.value||c.skyName||c.name));gl.innerHTML=r.map(g=>`<div data-id="${esc(g.id)}">${esc(g.name)} <small>${esc(g.id)}</small></div>`).join('')||'<div class="hint" style="padding:8px">No guide channels found</div>';gl.querySelectorAll('[data-id]').forEach(x=>x.onclick=()=>{epg=x.dataset.id;gl.querySelectorAll('div').forEach(y=>y.style.background='');x.style.background='#1B3B4F'})};
+// ---------- drag and drop (channels and groups) ----------
+let dragging=null;
+function dragStart(e,h){
+  if(e.button>0)return;e.preventDefault();
+  const isG=!!h.dataset.gh,el=isG?h.closest('.sec'):h.closest('.ch');const r=el.getBoundingClientRect();
+  const from=isG?null:el.closest('.sec').dataset.g;
+  const ghost=el.cloneNode(true);ghost.classList.add('ghost-row');ghost.style.cssText+=`;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${isG?Math.min(r.height,56):r.height}px;overflow:hidden`;
+  document.body.appendChild(ghost);el.classList.add('dragging');
+  dragging={isG,el,ghost,dy:e.clientY-r.top,y:e.clientY,from};
+  if(isG)$$('.sec').forEach(s=>s.classList.add('shut'));
+  const move=ev=>{dragging.y=ev.clientY;ghost.style.top=(ev.clientY-dragging.dy)+'px';place(ev.clientX,ev.clientY)};
+  const up=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);cancelAnimationFrame(dragging.raf);dragEnd()};
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+  const scroll=()=>{const y=dragging.y,H=innerHeight,top=130,bot=H-100;if(y<top)scrollBy(0,-Math.min(14,Math.ceil((top-y)/8)));else if(y>bot)scrollBy(0,Math.min(14,Math.ceil((y-bot)/8)));if(y<top||y>bot)place(innerWidth/2,y);dragging.raf=requestAnimationFrame(scroll)};dragging.raf=requestAnimationFrame(scroll);
+  if(navigator.vibrate)navigator.vibrate(12);
+}
+function place(x,y){const d=dragging;d.ghost.style.display='none';const t=document.elementFromPoint(x,y);d.ghost.style.display='';if(!t)return;
+  $$('.drop-into').forEach(s=>s.classList.remove('drop-into'));
+  if(d.isG){const s=t.closest('.sec');if(!s||s===d.el)return;const r=s.getBoundingClientRect();s.parentNode.insertBefore(d.el,y<r.top+r.height/2?s:s.nextSibling);return}
+  const row=t.closest('.ch'),sec=t.closest('.sec');
+  if(row&&row!==d.el&&!row.classList.contains('flat')){const r=row.getBoundingClientRect();row.parentNode.insertBefore(d.el,y<r.top+r.height/2?row:row.nextSibling);return}
+  if(sec&&t.closest('.gh')){sec.classList.add('drop-into');const chs=sec.querySelector('.chs');const hint=chs.querySelector('.hint');if(hint)hint.remove();if(sec.classList.contains('shut'))chs.appendChild(d.el);else chs.insertBefore(d.el,chs.firstChild)}}
+async function dragEnd(){const d=dragging;d.ghost.remove();d.el.classList.remove('dragging');$$('.drop-into').forEach(s=>s.classList.remove('drop-into'));dragging=null;
+  if(d.isG){const order=$$('.sec[data-g]').map(s=>s.dataset.g);for(const g of G)if(!order.includes(g.name))order.push(g.name);G=await api('api/groups',{order});render();toast('Group order saved');refreshSoon();return}
+  const sec=d.el.closest('.sec'),to=sec.dataset.g,key=d.el.dataset.k,c=byKey(key);
+  if(to!==d.from){await api('api/move',{keys:[key],group:to});c.group=to;render();toast(`Moved ${c.name} to ${to}`,'Undo',async()=>{await api('api/move',{keys:[key],group:d.from});refreshSoon(50)});refreshSoon();return}
+  const keys=$$('.ch',sec).map(r=>r.dataset.k);const list=keys.map(byKey);const nums=list.map(x=>x.num).sort((a,b)=>a-b);
+  if(list.every((x,i)=>x.num===nums[i]))return render();
+  const before=list.map(x=>[x.key,x.num]);list.forEach((x,i)=>x.num=nums[i]);render();
+  await api('api/order',{group:to,keys});toast('New order saved','Undo',async()=>{for(const [k,n] of before)await api('api/edit',{key:k,num:n});refreshSoon(50)});refreshSoon()}
+
+// ---------- bottom sheets ----------
+function sheet(html){const s=$('#sheet');s.innerHTML='<div class="grab"></div>'+html;$('#sbg').classList.add('on');s.classList.add('on');s.scrollTop=0;return s}
+function closeSheet(){$('#sbg').classList.remove('on');$('#sheet').classList.remove('on')}
+$('#sbg').onclick=closeSheet;
+function groupOptions(cur){return G.map(g=>`<option ${g.name===cur?'selected':''}>${esc(g.name)}</option>`).join('')+'<option value="__new">New group…</option>'}
+function chSheet(c){
+  const s=sheet(`<div class="row2" style="align-items:center;margin-bottom:10px"><img class="logo" style="flex:none;width:56px;height:40px" src="${esc(c.logo)}" onerror="this.style.visibility='hidden'"><div style="flex:5;min-width:0"><b style="font-size:17px">${c.num} · ${esc(c.name)}</b><div class="hint" style="margin:2px 0 0">From your provider: ${esc(c.rawName)}</div></div></div>
+    <label class="f">Group<select id="s_g">${groupOptions(c.group)}</select></label>
+    <label class="f">TV guide · <span class="${c.guideOk?'ok':'err'}">${c.guideOk?esc(c.guideName||c.epg)+(c.guideAuto?' (matched by name)':''):'none yet'}</span><input id="s_q" type="search" placeholder="Search the guide"></label><div class="pick" id="s_l"></div>
+    ${c.alts>1?`<label class="f" style="margin-top:12px">Other versions from your provider<div class="pick" id="s_a"><div class="hint" style="padding:10px">Loading…</div></div></label>`:''}
+    <div class="row2" style="margin-top:14px"><button class="btn red" id="s_rm">Remove</button><button class="btn ghost" id="s_reset">Undo my changes</button></div>`);
+  s.querySelector('#s_g').onchange=async e=>{let g=e.target.value;if(g==='__new'){g=(prompt('Name for the new group')||'').trim();if(!g){e.target.value=c.group;return}}await api('api/move',{keys:[c.key],group:g});c.group=g;closeSheet();render();toast(`Moved to ${g}`);refreshSoon()};
+  const gq=s.querySelector('#s_q'),gl=s.querySelector('#s_l');
+  const search=async()=>{const r=await api('api/guide?q='+encodeURIComponent(gq.value||c.skyName||c.name));gl.innerHTML=r.map(g=>`<div data-id="${esc(g.id)}" class="${g.id===c.epg?'on':''}">${esc(g.name)} <small>${esc(g.id)}</small></div>`).join('')||'<div class="hint" style="padding:10px;cursor:default">Nothing found. Try a shorter name.</div>';
+    $$('[data-id]',gl).forEach(x=>x.onclick=async()=>{await api('api/edit',{key:c.key,epg:x.dataset.id});c.epg=x.dataset.id;c.guideOk=true;c.guideAuto=false;c.guideName=x.textContent;closeSheet();render();toast('Guide set');refreshSoon()})};
   let t;gq.oninput=()=>{clearTimeout(t);t=setTimeout(search,250)};search();
-  if(c.alts>1)api('api/alts?num='+c.num).then(r=>{const el=d.querySelector('#e_alts');el.innerHTML=r.map(a=>`<div data-k="${esc(a.key)}">${a.key===c.key?'✓ ':''}${esc(a.name)} <small>${esc(a.group)}</small></div>`).join('');
-    el.querySelectorAll('[data-k]').forEach(x=>x.onclick=async()=>{if(x.dataset.k===c.key)return;await api('api/edit',{key:x.dataset.k,num:c.num});await api('api/edit',{key:c.key,num:''});d.close();toast('Switched version');setTimeout(()=>loadList().then(render),2500)})});
-  d.querySelector('#e_close').onclick=()=>d.close();
-  d.querySelector('#e_save').onclick=async()=>{const b={key:c.key};const n=+d.querySelector('#e_num').value;if(n&&n!==c.num){if(!await clashOk(n,c.key,d.querySelector('#e_warn')))return;b.num=n}
-    const nm=d.querySelector('#e_name').value.trim();if(nm!==c.name)b.name=nm===c.skyName?'':nm;
-    const gr=d.querySelector('#e_group').value.trim();if(gr!==c.group)b.group=gr;if(epg)b.epg=epg;
-    await api('api/edit',b);d.close();toast('Saved');reload()};
-  d.querySelector('#e_hide').onclick=async()=>{await api('api/edit',{key:c.key,hidden:true});d.close();toast('Removed from the list');setTimeout(()=>loadList().then(render),2500)};
-  d.querySelector('#e_reset').onclick=async()=>{await api('api/edit',{key:c.key,reset:true});d.close();toast('Back to the Sky list');setTimeout(()=>loadList().then(render),2500)};
+  if(c.alts>1)api('api/alts?num='+c.num).then(r=>{const el=s.querySelector('#s_a');el.innerHTML=r.map(a=>`<div data-k="${esc(a.key)}" class="${a.key===c.key?'on':''}">${a.key===c.key?'✓ ':''}${esc(a.name)} <small>${esc(a.group)}</small></div>`).join('');
+    $$('[data-k]',el).forEach(x=>x.onclick=async()=>{if(x.dataset.k===c.key)return;await api('api/edit',{key:x.dataset.k,num:c.num,group:c.group});await api('api/edit',{key:c.key,num:'',hidden:true});closeSheet();toast('Switched version');refreshSoon(50)})});
+  s.querySelector('#s_rm').onclick=async()=>{await api('api/edit',{key:c.key,hidden:true});closeSheet();L.list=L.list.filter(x=>x!==c);render();toast(`Removed ${c.name}`,'Undo',async()=>{await api('api/edit',{key:c.key,hidden:false});refreshSoon(50)});refreshSoon()};
+  s.querySelector('#s_reset').onclick=async()=>{await api('api/edit',{key:c.key,reset:true});closeSheet();toast('Back to how it was');refreshSoon(50)};
 }
-function addSpare(c){
-  const d=dlgOpen(`<div class="dh"><img src="${esc(c.logo)}" onerror="this.style.display='none'"><b>${esc(c.name)}</b></div>
-  <div class="db"><label>Give it a number<input id="a_num" inputmode="numeric" placeholder="Finding a free number…"></label><div class="hint" id="a_why" style="margin-top:-6px"></div><label>Name (optional)<input id="a_name" value="${esc(c.name)}"></label><label>Group (optional)<input id="a_group" list="glist" value="${esc(c.group)}"></label>${groupList()}<div class="warn" id="a_warn"></div></div>
-  <div class="df">${c.hidden?'<button class="ghost" id="a_show">Let it match again</button>':''}<button class="ghost" id="a_close">Cancel</button><button class="btn" id="a_add">Add to my list</button></div>`);
-  d.querySelector('#a_close').onclick=()=>d.close();
-  api('api/suggest?key='+encodeURIComponent(c.key)).then(r=>{const i=d.querySelector('#a_num');if(r.num&&!i.value){i.value=r.num;d.querySelector('#a_why').textContent='Suggested: '+r.why+(r.newBlock?` (starts a new block at ${r.newBlock})`:'')}else if(!r.num){i.placeholder='e.g. 850';d.querySelector('#a_why').textContent='No free number in that range: pick one yourself'}});
-  if(c.hidden)d.querySelector('#a_show').onclick=async()=>{await api('api/edit',{key:c.key,hidden:false});d.close();toast('Done');setTimeout(()=>loadList().then(render),2500)};
-  d.querySelector('#a_add').onclick=async()=>{const n=+d.querySelector('#a_num').value;if(!n){toast('Enter a number');return}if(!await clashOk(n,c.key,d.querySelector('#a_warn')))return;
-    await api('api/edit',{key:c.key,num:n,hidden:false,name:d.querySelector('#a_name').value.trim()===c.name?'':d.querySelector('#a_name').value.trim(),group:d.querySelector('#a_group').value.trim()===c.group?'':d.querySelector('#a_group').value.trim()});
-    d.close();toast('Added');reload()};
+function groupSheet(n){const g=G.find(x=>x.name===n)||{name:n};const list=L.list.filter(c=>c.group===n).sort((a,b)=>a.num-b.num);
+  const s=sheet(`<h2 style="margin:0 0 4px">${esc(n)}</h2><div class="hint">${list.length} channel${list.length===1?'':'s'}${list.length?` · ${list[0].num}–${list[list.length-1].num}`:''}</div>
+    <label class="f">Rename<div class="row2"><input id="g_n" value="${esc(n)}"><button class="btn" id="g_ren" style="flex:none">Save</button></div></label>
+    <label class="f">Renumber from<div class="row2"><input id="g_s" inputmode="numeric" placeholder="e.g. 850" value="${list.length?list[0].num:''}"><button class="btn" id="g_rn" style="flex:none">Renumber</button></div></label>
+    <p class="hint">Gives this group's channels numbers in a row from there, skipping any that other channels use.</p>
+    ${g.custom?'<button class="btn red" id="g_del" style="width:100%">Delete this group</button>':''}`);
+  s.querySelector('#g_ren').onclick=async()=>{const to=s.querySelector('#g_n').value.trim();if(!to||to===n)return closeSheet();G=await api('api/groups',{rename:{from:n,to}});if(shut.delete(n)){shut.add(to);saveShut()}closeSheet();toast('Renamed');refreshSoon(50)};
+  s.querySelector('#g_rn').onclick=async()=>{const st=+s.querySelector('#g_s').value;const r=await api('api/renumber',{group:n,start:st});closeSheet();if(r.ok)toast(`Now ${r.from}–${r.to}`);else toast(r.msg||'Couldn\u2019t renumber');refreshSoon(50)};
+  if(g.custom)s.querySelector('#g_del').onclick=async()=>{if(!confirm('Delete '+n+'? Its channels go back to their usual groups.'))return;G=await api('api/groups',{remove:n});closeSheet();refreshSoon(50)}}
+
+// ---------- Add ----------
+let PG=null,openPG=null,PGC={},aq='';
+async function renderAdd(m){
+  if(!PG){m.innerHTML='<div class="spin"></div>';PG=await api('api/pgroups')}
+  const spare=L.spare.filter(x=>!x.hidden);
+  const hits=aq?spare.filter(x=>(x.name+' '+x.group).toLowerCase().includes(aq)).slice(0,60):[];
+  const byC={};for(const g of PG)(byC[g.country]=byC[g.country]||[]).push(g);
+  const order=Object.keys(byC).sort((a,b)=>(a==='uk'?-1:b==='uk'?1:a==='us'?-1:b==='us'?1:a.localeCompare(b)));
+  m.innerHTML=`<div class="search"><input id="aq" type="search" placeholder="Find any channel at your provider" value="${esc(aq)}"></div>
+  ${aq?`<div class="card">${hits.map(x=>`<div class="item"><img class="logo" src="${esc(x.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b>${esc(x.name)}</b><small>${esc(x.group)}</small></div><button class="btn sm" data-add="${esc(x.key)}">Add</button></div>`).join('')||'<div class="empty">Nothing found that isn\u2019t already in your list</div>'}</div>`:
+  `<p class="hint">Your provider's own groups. <b>Add all</b> puts a whole group in your list with free numbers that won't clash with Sky's. Tap a group to pick channels one by one.</p>`+
+  order.map(cc=>`<div class="card" style="padding:6px 14px"><h2 style="margin:10px 0 2px">${esc(CN(cc))}</h2>${byC[cc].map(g=>{const left=g.total-g.inList-g.hidden;return `<div class="item" data-pg="${esc(g.name)}" style="cursor:pointer"><div class="nm"><b>${esc(g.name||'(no group)')}</b><small>${g.inList} of ${g.total} in your list</small></div>${left>0?`<button class="btn sm" data-all="${esc(g.name)}">Add all ${left}</button>`:'<span class="ok" style="font-size:13px">✓ All in</span>'}</div>${openPG===g.name?`<div style="padding:0 0 8px 8px">${PGC[g.name]?PGC[g.name].map(x=>`<div class="item"><img class="logo" src="${esc(x.logo)}" onerror="this.style.visibility='hidden'"><div class="nm"><b>${esc(x.name)}</b><small>${x.inList?'In your list at '+x.num:x.suggest?'Would be '+x.suggest+' · '+esc(x.why||''):'No free number'}</small></div>${x.inList?'':`<button class="btn sm ghost" data-add="${esc(x.key)}">Add</button>`}</div>`).join(''):'<div class="spin" style="margin:10px auto"></div>'}</div>`:''}`}).join('')}</div>`).join('')}`;
+  const ai=$('#aq');ai.oninput=()=>{aq=ai.value.toLowerCase().trim();const p=ai.selectionStart;render();const n=$('#aq');n.focus();try{n.setSelectionRange(p,p)}catch{}};
+  $$('[data-pg]',m).forEach(r=>r.onclick=async e=>{if(e.target.closest('button'))return;const g=r.dataset.pg;openPG=openPG===g?null:g;render();if(openPG&&!PGC[g]){PGC[g]=await api('api/pgroup?g='+encodeURIComponent(g));render()}});
+  $$('[data-all]',m).forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent='Adding…';const r=await api('api/addgroup',{group:b.dataset.all});PG=null;PGC={};await loadAll();render();toast(`Added ${r.added} channel${r.added===1?'':'s'}`)});
+  $$('[data-add]',m).forEach(b=>b.onclick=async()=>{b.disabled=true;const k=b.dataset.add;const sg=await api('api/suggest?key='+encodeURIComponent(k));if(!sg.num){b.disabled=false;toast('No free number there: add it from My list');return}
+    const it=(L.spare.find(x=>x.key===k)||{});await api('api/edit',{key:k,num:sg.num,hidden:false});b.textContent='✓ '+sg.num;PG=null;PGC={};
+    toast(`Added ${it.name||''} at ${sg.num}`,'Undo',async()=>{await api('api/edit',{key:k,reset:true});PG=null;PGC={};await loadAll();render()});await loadAll()});
 }
-// Warn once before a number that's taken or belongs to a Sky channel; a second tap goes ahead
-async function clashOk(n,key,el){if(el.dataset.ok==String(n))return true;const r=await api(`api/numinfo?num=${n}&key=${encodeURIComponent(key)}`);
-  const msg=r.used?`${n} is already ${r.used}. Tap again to use it anyway: the better match keeps it.`:r.sky?`${n} is Sky's number for ${r.sky}. Tap again to use it anyway.`:'';
-  if(!msg)return true;el.textContent=msg;el.dataset.ok=String(n);return false}
-function selBar(){const b=$('#sbar');if(!b)return;b.innerHTML=`<b>${SEL.size} selected</b><input id="mvg" list="glist" placeholder="Move to group…">${groupList()}<button class="btn" id="mvgo" ${SEL.size?'':'disabled'}>Move</button>`;
-  $('#mvgo').onclick=async()=>{const g=$('#mvg').value.trim();if(!g){toast('Pick or type a group');return}await api('api/move',{keys:[...SEL],group:g});toast(`Moved ${SEL.size} to ${g}`);SEL.clear();selMode=false;reload()}}
-(async()=>{await loadState();await Promise.all([loadList(),loadGroups()]);render()})();
+
+// ---------- Tidy up ----------
+async function renderTidy(m){
+  if(!FIX){m.innerHTML='<div class="spin"></div>';FIX=await api('api/fix')}
+  m.innerHTML=`<div class="card"><h2>TV guide</h2>${FIX.noGuide?`<div class="hint">${FIX.noGuide} channel${FIX.noGuide===1?' has':'s have'} no guide. ${FIX.guides.length?`I found a likely match for ${FIX.guides.length}. Check them and tap <b>Use ticked</b>.`:'None has an obvious match in your provider\u2019s guide. Tap ⋯ on a channel in My list to search the guide yourself.'}</div>
+    ${FIX.guides.map(x=>`<label class="item"><input type="checkbox" class="check" data-k="${esc(x.key)}" data-e="${esc(x.epg)}" ${x.sure?'checked':''}><div class="nm"><b>${x.num} · ${esc(x.name)}</b><small>→ ${esc(x.guideName)} <span style="opacity:.7">${esc(x.epg)}</span></small></div></label>`).join('')}
+    ${FIX.guides.length?`<div class="row2" style="margin-top:10px"><button class="btn ghost" id="t_all">Tick all</button><button class="btn" id="t_use">Use ticked</button></div>`:''}`:'<div class="hint ok">Every channel has a guide.</div>'}</div>
+  <div class="card"><h2>Duplicates</h2>${FIX.dups.length?`<div class="hint">The same channel is in your list more than once.</div>${FIX.dups.map(d=>`<div class="item"><div class="nm"><b>${esc(d.keep.name)}</b><small>Keep ${d.keep.num}, remove ${d.drop.map(x=>x.num).join(', ')}</small></div></div>`).join('')}<button class="btn" id="t_dup" style="width:100%;margin-top:10px">Remove ${FIX.dups.reduce((a,d)=>a+d.drop.length,0)} copies</button>`:'<div class="hint ok">No duplicates.</div>'}</div>
+  <div class="card"><h2>Renumber a group</h2><div class="hint">Give a group's channels numbers in a row, skipping any that other channels use.</div>
+    <label class="f">Group<select id="t_g">${G.filter(g=>g.count).map(g=>`<option>${esc(g.name)}</option>`).join('')}</select></label><div class="row2"><input id="t_s" inputmode="numeric" placeholder="Start at, e.g. 850"><button class="btn" id="t_rn" style="flex:none">Renumber</button></div></div>`;
+  if($('#t_all'))$('#t_all').onclick=()=>$$('.check',m).forEach(c=>c.checked=true);
+  if($('#t_use'))$('#t_use').onclick=async()=>{const items=$$('.check',m).filter(c=>c.checked).map(c=>({key:c.dataset.k,epg:c.dataset.e}));if(!items.length)return toast('Tick some first');await api('api/applyguides',{items});FIX=null;toast(`Guides set for ${items.length}`);await loadAll();render()};
+  if($('#t_dup'))$('#t_dup').onclick=async()=>{const keys=FIX.dups.flatMap(d=>d.drop.map(x=>x.key));await api('api/hide',{keys});FIX=null;toast(`Removed ${keys.length}`,'Undo',async()=>{for(const k of keys)await api('api/edit',{key:k,hidden:false});FIX=null;refreshSoon(50)});await loadAll();render()};
+  $('#t_rn').onclick=async()=>{const r=await api('api/renumber',{group:$('#t_g').value,start:+$('#t_s').value});toast(r.ok?`${$('#t_g').value}: now ${r.from}–${r.to}`:(r.msg||'Couldn\u2019t renumber'));FIX=null;await loadAll();render()};
+}
+
+// ---------- Setup ----------
+function countriesHtml(){return (S.countries||[]).map(c=>`<div class="item ctry" data-c="${c.code}"><input type="checkbox" class="check" data-k="on" ${c.on?'checked':''}><div class="nm"><b>${esc(c.name)}</b><small>${c.channels} at your provider${c.code==='us'?' · DirecTV numbers + 1000':c.start?` · from ${c.start}`:''}</small>${c.code==='us'?`<label class="sw" style="padding:4px 0 0;font-size:13px;color:var(--muted)"><input type="checkbox" data-k="extras" ${c.extras?'checked':''}> Also ones DirecTV doesn't have (1900s)</label>`:''}</div>${c.code==='us'?'':`<input data-k="start" inputmode="numeric" style="width:86px;flex:none" value="${c.start||''}" placeholder="Start">`}</div>`).join('')||'<p class="hint">No other countries found at your provider.</p>'}
+function readCountries(m){const o={};$$('.ctry',m).forEach(r=>{const v={};$$('input',r).forEach(i=>v[i.dataset.k]=i.type==='checkbox'?i.checked:+i.value);o[r.dataset.c]=v});return o}
+function checkCountries(o){const st=Object.values(o).filter(v=>v.on&&v.start).map(v=>v.start);if(new Set(st).size<st.length)return 'Two countries have the same start number';if(Object.values(o).some(v=>v.start&&(v.start<2000||v.start>9900)))return 'Start numbers go from 2000 to 9900';return ''}
+function renderSet(m){
+  const home=`http://${location.hostname}:8799/list/${S.token}`;
+  m.innerHTML=`<div class="card"><h2>Add a TV</h2><div class="hint">In Nebula: Settings → Playlists → Add playlist → <b>Nebula Organiser</b>, then type the address and this code.</div>
+    <div class="code">${esc((S.pair&&S.pair.code||'').replace(/(\d{3})(\d{3})/,'$1 $2'))}</div><div class="hint" style="text-align:center">Address: <b>${esc(location.hostname)}</b> at home, or your Tailscale address (100.…) away. The code changes every 15 minutes.</div>
+    <button class="btn ghost" id="x_code" style="width:100%">New code</button></div>
+  <div class="card"><h2>Countries</h2><div class="hint">Sky stops at 999, so other countries sit above it and never clash.</div>${countriesHtml()}<button class="btn" id="x_cs" style="width:100%;margin-top:10px">Save countries</button></div>
+  <div class="card"><h2>Provider and picture</h2>
+    <label class="f">Server<input id="x_sv" value="${esc(S.server)}" placeholder="http://example.com:8080" autocapitalize="off"></label>
+    <div class="row2"><label class="f">Username<input id="x_us" value="${esc(S.user)}" autocomplete="off" autocapitalize="off"></label><label class="f">Password<input id="x_pw" type="password" placeholder="${S.hasPass?'Saved':''}" autocomplete="off"></label></div>
+    <label class="f">Your region (BBC One, ITV)<select id="x_rg">${(S.regions||[]).map(r=>`<option value="${r[0]}" ${r[0]===S.region?'selected':''}>${esc(r[1])}</option>`).join('')}</select></label>
+    <div class="row2"><label class="f">Picture<select id="x_q"><option value="hd" ${S.quality==='hd'?'selected':''}>HD</option><option value="uhd" ${S.quality==='uhd'?'selected':''}>4K where there is</option><option value="sd" ${S.quality==='sd'?'selected':''}>SD</option></select></label><label class="f">Stream<select id="x_ext"><option value="ts" ${S.ext!=='m3u8'?'selected':''}>TS</option><option value="m3u8" ${S.ext==='m3u8'?'selected':''}>HLS</option></select></label><label class="f">Refresh<select id="x_h">${[6,12,24].map(h=>`<option value="${h}" ${+S.refreshHours===h?'selected':''}>${h} h</option>`).join('')}</select></label></div>
+    <div class="row2"><button class="btn ghost" id="x_test">Check login</button><button class="btn" id="x_save">Save and refresh</button></div><div class="hint" id="x_msg"></div></div>
+  <div class="card"><h2>Links</h2><div class="hint">Only needed if you add a playlist by hand.</div><div class="link">${esc(home)}/playlist.m3u</div><div class="link">${esc(home)}/epg.xml</div><button class="btn red" id="x_key" style="width:100%">Make a new private key</button></div>
+  <button class="btn ghost" id="x_wiz" style="width:100%;margin-bottom:14px">Run the setup wizard again</button>`;
+  $('#x_code').onclick=async()=>{await api('api/config',{newCode:true});await loadState();render()};
+  $('#x_cs').onclick=async()=>{const o=readCountries(m),e=checkCountries(o);if(e)return toast(e);await api('api/config',{countries:o});toast('Saved, rebuilding');refreshSoon(800)};
+  const creds=()=>({server:$('#x_sv').value.trim(),user:$('#x_us').value.trim(),pass:$('#x_pw').value});
+  $('#x_test').onclick=async()=>{$('#x_msg').textContent='Checking…';const r=await api('api/test',creds());$('#x_msg').innerHTML=r.ok?`<span class="ok">✓ Login works · ${esc(r.status)}${r.exp?' · ends '+new Date(r.exp).toLocaleDateString('en-GB'):''}${r.max?' · '+r.max+' screens':''}</span>`:`<span class="err">${esc(r.msg)}</span>`};
+  $('#x_save').onclick=async()=>{await api('api/config',Object.assign(creds(),{region:$('#x_rg').value,quality:$('#x_q').value,ext:$('#x_ext').value,refreshHours:$('#x_h').value,refresh:true}));busyWas=true;toast('Saved, refreshing');loadState()};
+  $('#x_key').onclick=async()=>{if(!confirm('Make a new key? TVs added by hand will need the new link; pair them again with a code.'))return;await api('api/config',{newToken:true});await loadState();render();toast('New key made')};
+  $('#x_wiz').onclick=()=>wizOpen();
+}
+
+function render(){const m=$('#main');if(tab==='list')renderList(m);else if(tab==='add')renderAdd(m);else if(tab==='tidy')renderTidy(m);else renderSet(m)}
+
+// ---------- first-run wizard ----------
+const W={step:0};
+function wizOpen(){W.step=1;W.pg=null;W.creds={server:S.server||'',user:S.user||'',pass:''};wizRender()}
+function wizClose(){W.step=0;$('#wiz').innerHTML='';document.body.style.overflow=''}
+async function wizRender(){const w=$('#wiz');if(!W.step){w.innerHTML='';return}document.body.style.overflow='hidden';
+  const bar=`<div class="steps">${[1,2,3,4,5].map(i=>`<i class="${i<=W.step?'on':''}"></i>`).join('')}</div>`;let h='';
+  if(W.step===1)h=`<h2>Your IPTV provider</h2><p class="hint">The Xtream Codes login your provider gave you. It stays inside Home Assistant.</p>
+    <label class="f">Server<input id="w_sv" value="${esc(W.creds.server)}" placeholder="http://example.com:8080" autocapitalize="off"></label><label class="f">Username<input id="w_us" value="${esc(W.creds.user)}" autocapitalize="off" autocomplete="off"></label><label class="f">Password<input id="w_pw" type="password" placeholder="${S.hasPass?'Saved (leave blank to keep)':''}" autocomplete="off"></label>
+    <div class="hint" id="w_msg"></div><button class="btn" id="w_next" style="width:100%">Check and continue</button>`;
+  if(W.step===2)h=`<h2>Where you watch</h2><p class="hint">Picks the right BBC One and ITV for your area, and which picture to prefer when there are several.</p>
+    <label class="f">Region<select id="w_rg">${(S.regions||[]).map(r=>`<option value="${r[0]}" ${r[0]===S.region?'selected':''}>${esc(r[1])}</option>`).join('')}</select></label>
+    <label class="f">Picture<select id="w_q"><option value="hd" ${S.quality!=='uhd'&&S.quality!=='sd'?'selected':''}>HD</option><option value="uhd" ${S.quality==='uhd'?'selected':''}>4K where there is</option><option value="sd" ${S.quality==='sd'?'selected':''}>SD (saves data)</option></select></label>
+    <button class="btn" id="w_next" style="width:100%">Build my list</button>`;
+  if(W.step===3)h=S.busy||!S.counts?`<h2>Building your list</h2><div class="spin"></div><p class="hint" style="text-align:center">${esc(S.step||'Starting')}…<br>The TV guide can take a few minutes.</p>${S.error?`<p class="err">${esc(S.error)}</p><button class="btn ghost" id="w_back" style="width:100%">Back</button>`:''}`:
+    `<h2>Other countries</h2><p class="hint">Sky's numbers stop at 999, so these sit above it. USA uses DirecTV's numbers plus 1000 (CNN 1202).</p><div class="card" style="padding:4px 12px">${countriesHtml()}</div><button class="btn" id="w_next" style="width:100%">Continue</button>`;
+  if(W.step===3&&!S.busy&&S.counts&&w.querySelector('.ctry'))return;   // don't wipe ticks while they choose
+  if(W.step===4){if(!W.pg)W.pg=(await api('api/pgroups')).filter(g=>g.total-g.inList-g.hidden>0);
+    h=`<h2>Anything else?</h2><p class="hint">Your list has the Sky channels and the countries you picked. Tick any of your provider's groups to add the rest of their channels too. You can do this later under <b>Add</b>.</p>
+    <div class="card" style="padding:4px 12px;max-height:46vh;overflow:auto">${W.pg.map(g=>`<label class="item"><input type="checkbox" class="check" data-g="${esc(g.name)}"><div class="nm"><b>${esc(g.name)}</b><small>${esc(CN(g.country))} · ${g.total-g.inList-g.hidden} not in your list</small></div></label>`).join('')||'<p class="hint">Everything is already in.</p>'}</div>
+    <button class="btn" id="w_next" style="width:100%">Continue</button>`}
+  if(W.step===5)h=`<h2>All set</h2><p class="hint">${S.counts?S.counts.list:0} channels in your list, ${S.counts?S.counts.list-S.counts.noGuide:0} with a guide.</p>
+    <div class="card"><b>Add it to a TV</b><div class="hint">In Nebula: Settings → Playlists → Add playlist → <b>Nebula Organiser</b>. Type <b>${esc(location.hostname)}</b> and this code:</div><div class="code">${esc((S.pair&&S.pair.code||'').replace(/(\d{3})(\d{3})/,'$1 $2'))}</div></div>
+    <button class="btn" id="w_next" style="width:100%">Open my list</button>`;
+  w.innerHTML=`<div class="wiz"><div class="in"><div class="row2" style="justify-content:space-between"><b style="flex:none">Set up <span class="ok">Nebula Organiser</span></b>${S.setupDone?'<button class="btn sm ghost" style="flex:none" id="w_x">Close</button>':''}</div>${bar}${h}</div></div>`;
+  if($('#w_x'))$('#w_x').onclick=wizClose;if($('#w_back'))$('#w_back').onclick=()=>{W.step=1;wizRender()};
+  const nx=$('#w_next');if(!nx)return;
+  nx.onclick=async()=>{
+    if(W.step===1){const c={server:$('#w_sv').value.trim(),user:$('#w_us').value.trim(),pass:$('#w_pw').value};W.creds=c;nx.disabled=true;$('#w_msg').textContent='Checking your login…';
+      const r=await api('api/test',c);nx.disabled=false;if(!r.ok){$('#w_msg').innerHTML=`<span class="err">${esc(r.msg)}</span>`;return}
+      await api('api/config',c);W.step=2}
+    else if(W.step===2){await api('api/config',{region:$('#w_rg').value,quality:$('#w_q').value,refresh:true});busyWas=true;W.step=3;await loadState()}
+    else if(W.step===3){const o=readCountries($('#wiz')),e=checkCountries(o);if(e)return toast(e);await api('api/config',{countries:o});await new Promise(r=>setTimeout(r,600));await loadAll();W.pg=null;W.step=4}
+    else if(W.step===4){const gs=$$('#wiz [data-g]').filter(c=>c.checked).map(c=>c.dataset.g);nx.disabled=true;nx.textContent='Adding…';let n=0;for(const g of gs){const r=await api('api/addgroup',{group:g});n+=r.added||0}await loadAll();if(n)toast(`Added ${n} more`);W.step=5}
+    else{await api('api/config',{setupDone:true});await loadState();wizClose();tab='list';render();return}
+    wizRender()}}
+
+(async()=>{await loadAll();render();if(!S.setupDone)wizOpen()})();
 </script>
 </body>
 </html>

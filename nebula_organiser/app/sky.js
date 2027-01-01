@@ -90,6 +90,7 @@ function build(items, opts, edits, guideIds) {
   for (const n of [...cands.keys()].sort((a, b) => a - b)) {
     const list = cands.get(n).filter(x => !used.has(x.c.key)).sort((a, b) => b.score - a.score);
     if (!list.length) continue;
+    if (opts.blocked && opts.blocked.has(n) && list[0].score < 1000) continue;
     const ch = list[0].c;
     used.add(ch.key);
     alts.set(n, list.map(x => x.c.key));

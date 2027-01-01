@@ -157,13 +157,29 @@ function buildLineup() {
     const e = edits[c.key] || {};
     (c._cc && c._cc !== 'uk' && !e.num && !e.hidden ? away : home).push(c);
   }
-  const s1 = sky.build(home, cfg, edits, guideIds);
-  const used = new Set(s1.lineup.map(c => c.num));
+  // A channel you gave a new number leaves its old spot empty, so another copy of it doesn't slip in
+  const blocked = new Set(), D0 = world.dtv();
+  for (const c of items) {
+    const e = edits[c.key]; if (!e || !e.num) continue;
+    if (c._cc === 'us') { const n = D0.exact.get(world.nkey(c.name)); if (n != null) blocked.add(1000 + n); }
+    else if (!c._cc || c._cc === 'uk') for (const [n] of sky.match(c, cfg.region || 'wm')) blocked.add(n);
+  }
+  for (const e of Object.values(edits)) if (e.num) blocked.delete(+e.num);
+  const s1 = sky.build(home, Object.assign({}, cfg, { blocked }), edits, guideIds);
+  const used = new Set([...s1.lineup.map(c => c.num), ...blocked]);
   const s2 = world.build(away, cfg, edits, guideIds, used);
-  const D = world.dtv();
-  for (const c of s1.lineup) {          // a USA channel you numbered yourself keeps a tidy name
+  // A channel you gave a new number keeps its own name and group (not the ones that go with that number)
+  const D = world.dtv(), SI = sky.index(), orig = new Map(items.map(c => [c.key, c]));
+  for (const c of s1.lineup) {
     c.country = c._cc && c._cc !== 'uk' ? c._cc : 'uk';
-    if (c.manual && c.country === 'us' && c.num >= 1000 && c.num < 2000 && D.names.has(c.num - 1000) && !(edits[c.key] || {}).name) { c.name = D.names.get(c.num - 1000); if (!(edits[c.key] || {}).group) c.group = 'USA'; }
+    if (!c.manual) continue;
+    const e = edits[c.key] || {}, o = orig.get(c.key) || c;
+    let name = '', group = '';
+    if (c.country === 'us') { const n = D.exact.get(world.nkey(o.name)); name = n != null ? D.names.get(n) : world.clean(o.name); group = n != null ? 'USA · ' + world.US_GENRE(n) : 'USA · More'; }
+    else if (c.country !== 'uk') { name = world.clean(o.name); group = (world.COUNTRIES[c.country] || [c.country.toUpperCase()])[0]; }
+    else { const m = sky.match(o, cfg.region || 'wm'); if (m.length) { name = SI.names.get(m[0][0]) || o.name; group = sky.genre(m[0][0]); } else { name = world.clean(o.name); group = niceGroup(o.group, ''); } }
+    c.skyName = c.country === 'uk' && name !== world.clean(o.name) ? name : '';
+    c.name = e.name || name; c.group = e.group || group;
   }
   const all = s1.lineup.concat(s2.lineup).sort((a, b) => a.num - b.num);
   for (const c of all) { const g = groups.renames[c.group]; if (g) c.group = g; }
@@ -252,12 +268,14 @@ async function refresh(full) {
 // Rebuild after an edit: quick (no downloads), then the guide file in the background.
 let rebuildTimer = null;
 function rebuildSoon() {
+  if (items.length) { try { buildLineup(); } catch (e) { log('rebuild', e.message); } }   // the list changes straight away
   clearTimeout(rebuildTimer);
-  rebuildTimer = setTimeout(async () => {
-    if (state.busy || !items.length) return;
+  rebuildTimer = setTimeout(async function go() {                                        // the guide file follows
+    if (!items.length) return;
+    if (state.busy) { rebuildTimer = setTimeout(go, 3000); return; }
     state.busy = true;
-    try { buildLineup(); await writeGuide(); } catch (e) { state.error = String(e.message || e); } finally { state.busy = false; state.step = ''; }
-  }, 1500);
+    try { await writeGuide(); } catch (e) { state.error = String(e.message || e); } finally { state.busy = false; state.step = ''; }
+  }, 2500);
 }
 
 // ---------- web ----------
@@ -275,6 +293,78 @@ function pairCode(renew) {
   if (renew || !pair.code || Date.now() > pair.until) { pair.code = String(crypto.randomInt(0, 1e6)).padStart(6, '0'); pair.until = Date.now() + 15 * 60e3; }
   return pair;
 }
+// ---------- smart tidy-ups ----------
+function guideProposals() {
+  if (!lineup) return [];
+  const G = Object.entries(guide).map(([id, v]) => ({ id, name: v.name, k: world.nkey(v.name), ik: world.nkey(id.replace(/\.[a-z]{2,3}$/i, '')), cc: (id.match(/\.([a-z]{2})$/i) || [, ''])[1].toLowerCase() }));
+  const out = [];
+  for (const c of lineup.list) {
+    if (c.guideOk) continue;
+    const ks = [world.nkey(c.name), world.nkey(c.rawName)].filter(x => x && x.length > 1);
+    const cc = c.country === 'uk' ? ['uk', 'gb'] : [c.country];
+    let best = null;
+    for (const g of G) {
+      let sc = 0;
+      for (const k of ks) {
+        for (const gk of [g.k, g.ik]) {
+          if (!gk) continue;
+          if (gk === k) sc = Math.max(sc, 100);
+          else if (k.length >= 3 && gk.length >= 3 && (gk.startsWith(k) || k.startsWith(gk))) sc = Math.max(sc, 78 - Math.abs(gk.length - k.length) * 2);
+          else if (k.length >= 4 && gk.includes(k)) sc = Math.max(sc, 62);
+        }
+      }
+      if (!sc) continue;
+      if (g.cc && cc.includes(g.cc)) sc += 15; else if (g.cc) sc -= 10;
+      if (!best || sc > best.sc) best = { sc, g };
+    }
+    if (best && best.sc >= 60) out.push({ key: c.key, num: c.num, name: c.name, epg: best.g.id, guideName: best.g.name, sure: best.sc >= 95 });
+  }
+  return out;
+}
+function duplicates() {
+  if (!lineup) return [];
+  const m = new Map();
+  for (const c of lineup.list) { const k = (c.country || 'uk') + '|' + world.nkey(c.name); (m.get(k) || m.set(k, []).get(k)).push(c); }
+  return [...m.values()].filter(v => v.length > 1).map(v => { v.sort((a, b) => (b.guideOk - a.guideOk) || a.num - b.num);
+    return { keep: { key: v[0].key, num: v[0].num, name: v[0].name }, drop: v.slice(1).map(c => ({ key: c.key, num: c.num, name: c.name })) }; });
+}
+function niceGroup(g, cc) {
+  let s = world.clean(g).replace(/[|:]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase().replace(/\b[a-z]/g, x => x.toUpperCase());
+  if (!s) s = 'Other';
+  return cc && cc !== 'uk' ? (world.COUNTRIES[cc] || [cc.toUpperCase()])[0] + ' · ' + s : s;
+}
+function providerGroups() {
+  const inList = new Set(lineup ? lineup.list.map(c => c.key) : []);
+  const m = new Map();
+  for (const c of items) {
+    const g = m.get(c.group) || m.set(c.group, { name: c.group, country: c._cc || world.country(c) || 'uk', total: 0, inList: 0, hidden: 0 }).get(c.group);
+    g.total++; if (inList.has(c.key)) g.inList++; else if ((edits[c.key] || {}).hidden) g.hidden++;
+  }
+  return [...m.values()].sort((a, b) => a.country.localeCompare(b.country) || a.name.localeCompare(b.name));
+}
+function addProviderGroup(group) {
+  const inList = new Set(lineup ? lineup.list.map(c => c.key) : []);
+  const used = new Set(lineup ? lineup.list.map(c => c.num) : []);
+  const best = new Map();
+  for (const c of items) {
+    if (c.group !== group || inList.has(c.key) || (edits[c.key] || {}).hidden) continue;
+    const k = world.nkey(c.name) || c.key, sc = sky.quality(c, cfg.quality || 'hd', false);
+    if (!best.has(k) || sc > best.get(k).sc) best.set(k, { c, sc });
+  }
+  let n = 0;
+  for (const { c } of [...best.values()].sort((a, b) => a.c.name.localeCompare(b.c.name))) {
+    c._cc = c._cc || world.country(c);
+    const sg = world.suggest(c, cfg, used); if (!sg.num) continue;
+    used.add(sg.num);
+    edits[c.key] = Object.assign({}, edits[c.key], { num: sg.num, group: niceGroup(group, c._cc), name: world.clean(c.name) });
+    if (sg.newBlock) { const S = world.settings(cfg); S[c._cc] = Object.assign({}, S[c._cc], { start: sg.newBlock }); cfg.countries = S; writeJSON(F.cfg, cfg); }
+    n++;
+  }
+  writeJSON(F.edits, edits);
+  return n;
+}
+function setNums(pairs) { for (const [k, n] of pairs) edits[k] = Object.assign({}, edits[k], { num: n }); writeJSON(F.edits, edits); }
+
 function countryState() {
   const S = world.settings(cfg), n = {};
   for (const c of items) { const k = c._cc || world.country(c); if (k && k !== 'uk') n[k] = (n[k] || 0) + 1; }
@@ -288,7 +378,7 @@ function publicState() {
     server: cfg.server, user: cfg.user, hasPass: !!cfg.pass, region: cfg.region, quality: cfg.quality, ext: cfg.ext, refreshHours: cfg.refreshHours,
     token: cfg.token, lastRefresh: cfg.lastRefresh, busy: state.busy, step: state.step, error: state.error,
     counts: lineup ? { list: lineup.list.length, spare: lineup.spare.length, noGuide: lineup.list.filter(c => !c.guideOk).length, guide: Object.keys(guide).length, all: items.length } : null,
-    version: lineup && lineup.version, regions: sky.UK_REGIONS,
+    version: lineup && lineup.version, regions: sky.UK_REGIONS, setupDone: !!cfg.setupDone || (!!cfg.server && !!lineup && !!cfg.lastRefresh),
     pair: { code: pairCode().code, until: pair.until },
     countries: countryState(),
   };
@@ -340,6 +430,7 @@ const server = http.createServer(async (req, res) => {
       if (b.refreshHours) cfg.refreshHours = Math.max(2, Math.min(48, +b.refreshHours || 12));
       if (b.newToken) cfg.token = crypto.randomBytes(9).toString('base64url');
       if (b.newCode) pairCode(true);
+      if ('setupDone' in b) cfg.setupDone = !!b.setupDone;
       if (b.countries && typeof b.countries === 'object') {
         const cur = world.settings(cfg);
         for (const [k, v] of Object.entries(b.countries)) {
@@ -377,6 +468,60 @@ const server = http.createServer(async (req, res) => {
         if (!q || k.includes(q) || id.toLowerCase().includes(raw) || v.name.toLowerCase().includes(raw)) { out.push({ id, name: v.name }); if (out.length >= 40) break; }
       }
       return json(res, out);
+    }
+    if (p === '/api/test' && req.method === 'POST') {   // check a login without saving it
+      const b = await body(req);
+      try {
+        const sv = String(b.server || cfg.server || '').trim().replace(/\/+$/, ''), us = String(b.user || cfg.user || ''), pw = String(b.pass || cfg.pass || '');
+        if (!/^https?:\/\//i.test(sv)) return json(res, { ok: false, msg: 'The server address should start with http:// or https://' });
+        const r = await fetch(`${sv}/player_api.php?username=${encodeURIComponent(us)}&password=${encodeURIComponent(pw)}`, { headers: UA, signal: AbortSignal.timeout(20000) });
+        const j = await r.json().catch(() => ({}));
+        const ui = j.user_info || {};
+        if (!r.ok || String(ui.auth) !== '1') return json(res, { ok: false, msg: 'The provider didn\u2019t accept that username and password' });
+        return json(res, { ok: true, status: ui.status || '', exp: ui.exp_date ? +ui.exp_date * 1000 : 0, max: +ui.max_connections || 0 });
+      } catch (e) { return json(res, { ok: false, msg: 'Couldn\u2019t reach that server' }); }
+    }
+    if (p === '/api/fix') return json(res, { guides: guideProposals(), dups: duplicates(), noGuide: lineup ? lineup.list.filter(c => !c.guideOk).length : 0 });
+    if (p === '/api/applyguides' && req.method === 'POST') {
+      const b = await body(req);
+      for (const x of b.items || []) if (x.key && x.epg && guide[x.epg]) edits[x.key] = Object.assign({}, edits[x.key], { epg: String(x.epg) });
+      writeJSON(F.edits, edits); rebuildSoon(); return json(res, { ok: true });
+    }
+    if (p === '/api/hide' && req.method === 'POST') {
+      const b = await body(req);
+      for (const k of b.keys || []) edits[k] = Object.assign({}, edits[k], { hidden: true });
+      writeJSON(F.edits, edits); rebuildSoon(); return json(res, { ok: true });
+    }
+    if (p === '/api/pgroups') return json(res, providerGroups());
+    if (p === '/api/pgroup') {   // the channels in one provider group, with a suggested number for each one not in the list
+      const g = u.searchParams.get('g'), used = new Set(lineup ? lineup.list.map(c => c.num) : []);
+      const byKey = new Map(lineup ? lineup.list.map(c => [c.key, c]) : []);
+      return json(res, items.filter(c => c.group === g).map(c => { const l = byKey.get(c.key);
+        if (l) return { key: c.key, name: c.name, logo: c.logo, num: l.num, inList: true };
+        c._cc = c._cc || world.country(c); const sg = world.suggest(c, cfg, used); if (sg.num) used.add(sg.num);
+        return { key: c.key, name: c.name, logo: c.logo, suggest: sg.num, why: sg.why, hidden: !!(edits[c.key] || {}).hidden }; }));
+    }
+    if (p === '/api/addgroup' && req.method === 'POST') {
+      const b = await body(req); const n = addProviderGroup(String(b.group || ''));
+      rebuildSoon(); return json(res, { ok: true, added: n });
+    }
+    if (p === '/api/renumber' && req.method === 'POST') {
+      const b = await body(req), g = String(b.group || ''); let n = Math.round(+b.start);
+      if (!lineup || !n || n < 1 || n > 9999) return json(res, { ok: false, msg: 'Pick a start number from 1 to 9999' }, 400);
+      const mine = lineup.list.filter(c => c.group === g).sort((a, b2) => a.num - b2.num);
+      const other = new Set(lineup.list.filter(c => c.group !== g).map(c => c.num));
+      const pairs = [];
+      for (const c of mine) { while (other.has(n)) n++; pairs.push([c.key, n++]); }
+      setNums(pairs); rebuildSoon(); return json(res, { ok: true, from: pairs.length ? pairs[0][1] : 0, to: n - 1 });
+    }
+    if (p === '/api/order' && req.method === 'POST') {   // drag inside a group: the group's numbers follow the new order
+      const b = await body(req);
+      if (!lineup || !Array.isArray(b.keys)) return json(res, { ok: false }, 400);
+      const by = new Map(lineup.list.map(c => [c.key, c]));
+      const list = b.keys.map(k => by.get(k)).filter(Boolean);
+      const nums = list.map(c => c.num).sort((a, b2) => a - b2);
+      setNums(list.map((c, i) => [c.key, nums[i]]).filter(([k, n]) => by.get(k).num !== n));
+      rebuildSoon(); return json(res, { ok: true });
     }
     if (p === '/api/suggest') {
       const c = items.find(x => x.key === u.searchParams.get('key'));
