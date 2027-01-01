@@ -71,6 +71,10 @@ Live scores for Nebula's **Sports centre** are fetched here, once a minute while
 - **Backups:** every TV is backed up each night at about 2 am; two weeks are kept. **Restore** puts a TV back as it was on that day.
 - **Voice and Echo Hub:** *Setup → Home Assistant → Voice and Echo Hub* writes a `nebula_voice.yaml` package and a secret line. After a restart you get scripts like *Living room BBC One*, *Living room pause* and *Living room off* for Alexa (“Alexa, turn on Living room BBC One”), routines and the Echo Hub.
 
+## Phone remote
+
+The **Remote** tab is Nebula's own phone remote (buttons, typing, search and the rest), working through Home Assistant: at home, or anywhere through the Home Assistant app and Nabu Casa, without the krausenbench.co.uk relay. The buttons go from Home Assistant straight to the TV on your home network, so it works with a VPN on the TV. Needs Nebula build 305 or later. (Listening on the phone's headphones still needs the phone on home Wi-Fi.)
+
 ## Home Assistant sensors and alerts
 
 | Entity | Shows |
@@ -102,4 +106,4 @@ The add-on needs network admin rights for this, so Home Assistant shows a lower 
 
 ## Which Nebula build
 
-Most features need a recent Nebula TV: sending to TVs (build 295+), films and series choices (296+), Versions button with spares (298+), two logins (299+), streaming-service sorting (300+), ready-made films (301+), sharing and live scores (302+), backups and now playing (303+), buffering watchdog (304+).
+Most features need a recent Nebula TV: sending to TVs (build 295+), films and series choices (296+), Versions button with spares (298+), two logins (299+), streaming-service sorting (300+), ready-made films (301+), sharing and live scores (302+), backups and now playing (303+), buffering watchdog (304+), phone remote through Home Assistant (305+).

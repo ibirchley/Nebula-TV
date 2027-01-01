@@ -47,7 +47,7 @@ This repository holds:
 - **Link** two or more TVs: shared history, resume points, favourites, lists and reminders, and moving what you're watching to another room.
 - **Alexa** and voice control through the control address, and **Claude** for "ask about what's on".
 - **Lights**: Philips Hue, Smart Life (Tuya) and Ambilight scenes for films and sport.
-- **Phone**: use your phone as a remote, type on it, or listen through its headphones.
+- **Phone**: use your phone as a remote (at home, anywhere through the relay, or through Home Assistant with Nebula Organiser), type on it, or listen through its headphones.
 - **Doorbell**: a Ring doorbell press pops the live camera up on the TV, **even over other apps** such as YouTube, in a card shaped to the portrait camera; any button closes it.
 - **YouTube** through [Nebula YouTube](https://github.com/ibirchley/nebula-youtube), with YouTube channels in the guide.
 - Fireplace and snow screensavers, themes, a Christmas look, parental PIN and kids' mode.

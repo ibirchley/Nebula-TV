@@ -64,5 +64,6 @@ module.exports = function ({ CACHE, DATA, log }) {
   }
   let timer = null;
   function soon(tvs, ctx, ms) { clearTimeout(timer); timer = setTimeout(async () => { for (const tv of tvs || []) if (tv.on !== false) await send(tv, ctx(), false); }, ms || 5000); }
-  return { send, soon, status, get: (tv, p, ms) => req(tv, 'GET', p + (p.includes('?') ? '&' : '?') + 'ck=' + encodeURIComponent(tv.key), null, ms || 10000), put };
+  return { send, soon, status, post: (tv, p, body, ms) => req(tv, 'POST', p + (p.includes('?') ? '&' : '?') + 'ck=' + encodeURIComponent(tv.key), body, ms || 20000),
+    get: (tv, p, ms) => req(tv, 'GET', p + (p.includes('?') ? '&' : '?') + 'ck=' + encodeURIComponent(tv.key), null, ms || 10000), put };
 };

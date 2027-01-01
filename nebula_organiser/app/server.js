@@ -685,6 +685,25 @@ const server = http.createServer(async (req, res) => {
     if (!isAdmin(req)) return send(res, 403, 'text/plain', 'Open Nebula Organiser from the Home Assistant sidebar');
 
     if (p === '/' || p === '/index.html') return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(__dirname, 'ui.html')));
+    // the phone remote: the TV's own remote page, with its buttons passed to the TV through Home Assistant
+    if (p === '/remote') {
+      const tv = (cfg.tvs || []).find(t => t.id === u.searchParams.get('tv')) || (cfg.tvs || [])[0];
+      if (!tv) return send(res, 404, 'text/html; charset=utf-8', '<p style="font-family:sans-serif">Add a TV under Setup → Send to TVs first.</p>');
+      let html = ''; try { html = await P.get(tv, '/org/remotepage', 20000); } catch (e) { }
+      if (!html || html.length < 60 || !/<html/i.test(html)) return send(res, 503, 'text/html; charset=utf-8', `<body style="background:#0b1226;color:#f4f6fb;font-family:sans-serif;padding:24px"><h3>${xesc(tv.name)} isn\u2019t answering</h3><p>Is it on, with Nebula TV (build 305 or later) opened since it started?</p></body>`);
+      const shim = `<script>window.NEBR={api:function(o){return fetch('api/remote?tv=${encodeURIComponent(tv.id)}',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}).then(function(r){if(!r.ok)throw new Error('tv');return r.json()})}};</script>`;
+      return send(res, 200, 'text/html; charset=utf-8', html.replace(/<head>/i, '<head>' + shim));
+    }
+    if (p === '/api/remote' && req.method === 'POST') {
+      const tv = (cfg.tvs || []).find(t => t.id === u.searchParams.get('tv'));
+      if (!tv) return json(res, { ok: false, msg: 'No such TV' }, 404);
+      const b = await body(req);
+      try {
+        let r = JSON.parse(await P.post(tv, '/org/remote', Buffer.from(JSON.stringify(b))));
+        for (let i = 0; r && r.pending && i < 40; i++) { await new Promise(z => setTimeout(z, 250)); r = JSON.parse(await P.get(tv, '/org/remoteres?id=' + encodeURIComponent(r.pending))); }
+        return json(res, r && !r.pending ? r : { ok: false, msg: 'The TV took too long to answer' });
+      } catch (e) { return json(res, { ok: false, msg: e.message }, 502); }
+    }
     if (p === '/api/state') return json(res, publicState());
     if (p === '/api/config' && req.method === 'POST') {
       const b = await body(req);

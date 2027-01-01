@@ -17,7 +17,7 @@ h1{font-size:18px;margin:0;font-weight:800;flex:1}h1 span{color:var(--teal)}
 .ibtn{background:var(--card);border:1px solid var(--line);color:var(--text);width:40px;height:40px;border-radius:12px;font-size:18px;display:grid;place-items:center;cursor:pointer}
 main{padding:12px 12px 0;max-width:760px;margin:0 auto}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(11,26,39,.98);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;height:var(--nav);background:none;border:0;color:var(--muted);font:600 12px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer}
+nav button{flex:1;min-width:0;height:var(--nav);background:none;border:0;color:var(--muted);font:600 12px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer}
 nav button i{font-style:normal;font-size:21px;line-height:1}
 nav button.on{color:var(--teal)}
 nav .badge{background:var(--amber);color:#1a1200;border-radius:999px;font-size:10px;padding:0 5px;margin-left:2px}
@@ -108,6 +108,7 @@ label.f input,label.f select{margin-top:4px}
 <main id="main"></main>
 <nav id="nav">
   <button data-t="list" class="on"><i>☰</i>My list</button>
+  <button data-t="remote"><i>⌖</i>Remote</button>
   <button data-t="add"><i>＋</i>Add</button>
   <button data-t="vod"><i>🎬</i>Films</button>
   <button data-t="tidy"><i>✦</i><span>Tidy up<span class="badge" id="tbadge" hidden></span></span></button>
@@ -130,10 +131,10 @@ async function loadState(){S=await api('api/state');const st=$('#status');st.cla
   st.textContent=S.busy?(S.step||'Working')+'…':S.error?S.error:S.counts?`${S.counts.list} channels · ${S.counts.list-S.counts.noGuide} with a guide · updated ${ago(S.lastRefresh)}`:'Not set up yet';
   $('#refresh').disabled=S.busy;const b=$('#tbadge');if(S.counts&&S.counts.noGuide){b.hidden=false;b.textContent=S.counts.noGuide}else b.hidden=true}
 async function loadAll(){const r=await Promise.all([api('api/lineup'),api('api/groups'),loadState()]);L=r[0];G=r[1]}
-let busyWas=false;setInterval(async()=>{await loadState();if(busyWas&&!S.busy){await loadAll();FIX=null;PG=null;V=null;if(!dragging&&!editing)render()}if(W.step===3)wizRender();if(tab==='tidy'&&S.check&&(S.check.running||checkWas)&&!editing){FIX=FIX;render()}checkWas=S.check&&S.check.running;busyWas=S.busy},3000);let checkWas=false;
+let busyWas=false;setInterval(async()=>{await loadState();if(busyWas&&!S.busy){await loadAll();FIX=null;PG=null;V=null;if(!dragging&&!editing&&tab!=='remote')render()}if(W.step===3)wizRender();if(tab==='tidy'&&S.check&&(S.check.running||checkWas)&&!editing){FIX=FIX;render()}checkWas=S.check&&S.check.running;busyWas=S.busy},3000);let checkWas=false;
 $$('#nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));window.scrollTo(0,0);render()});
 $('#refresh').onclick=async()=>{await api('api/refresh',{});busyWas=true;toast('Refreshing from your provider');loadState()};
-let soon;const refreshSoon=(ms)=>{clearTimeout(soon);soon=setTimeout(async()=>{await loadAll();FIX=null;if(!dragging&&!editing)render()},ms||400)};
+let soon;const refreshSoon=(ms)=>{clearTimeout(soon);soon=setTimeout(async()=>{await loadAll();FIX=null;if(!dragging&&!editing&&tab!=='remote')render()},ms||400)};
 
 // ---------- My list ----------
 const byKey=k=>L.list.find(x=>x.key===k);
@@ -429,7 +430,12 @@ function renderSet(m){
   $('#x_wiz').onclick=()=>wizOpen();
 }
 
-function render(){const m=$('#main');if(tab==='list')renderList(m);else if(tab==='add')renderAdd(m);else if(tab==='vod')renderVod(m);else if(tab==='tidy')renderTidy(m);else renderSet(m)}
+let rmTv='';
+function renderRemote(m){const tvs=S.tvs||[];if(!tvs.length){m.innerHTML='<div class="empty">Add a TV under Setup → Send to TVs, then its remote appears here.</div>';return}
+  if(!rmTv||!tvs.find(t=>t.id===rmTv))rmTv=tvs[0].id;
+  m.innerHTML=`${tvs.length>1?`<div class="chips">${tvs.map(t=>`<button class="chip${t.id===rmTv?' on':''}" data-rt="${t.id}">${esc(t.name)}</button>`).join('')}</div>`:''}<iframe id="rmF" src="remote?tv=${encodeURIComponent(rmTv)}" style="width:100%;height:calc(100vh - 150px - env(safe-area-inset-bottom));border:0;border-radius:16px;background:#0b1226"></iframe>`;
+  $$('[data-rt]',m).forEach(b=>b.onclick=()=>{rmTv=b.dataset.rt;render()})}
+function render(){const m=$('#main');if(tab==='remote')return renderRemote(m);if(tab==='list')renderList(m);else if(tab==='add')renderAdd(m);else if(tab==='vod')renderVod(m);else if(tab==='tidy')renderTidy(m);else renderSet(m)}
 
 // ---------- first-run wizard ----------
 const W={step:0};
