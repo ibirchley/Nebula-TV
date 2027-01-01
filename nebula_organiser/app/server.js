@@ -244,12 +244,19 @@ const send = (res, code, type, body, extra) => { res.writeHead(code, Object.assi
 const json = (res, v, code) => send(res, code || 200, 'application/json; charset=utf-8', JSON.stringify(v));
 const body = req => new Promise(r => { let d = ''; req.on('data', c => { d += c; if (d.length > 2e6) req.destroy(); }); req.on('end', () => { try { r(JSON.parse(d || '{}')); } catch { r({}); } }); });
 
+// Pairing: a short code shown in the editor lets a TV fetch the private key, so nobody types the long link
+const pair = { code: '', until: 0, fails: 0, lockUntil: 0 };
+function pairCode(renew) {
+  if (renew || !pair.code || Date.now() > pair.until) { pair.code = String(crypto.randomInt(0, 1e6)).padStart(6, '0'); pair.until = Date.now() + 15 * 60e3; }
+  return pair;
+}
 function publicState() {
   return {
     server: cfg.server, user: cfg.user, hasPass: !!cfg.pass, region: cfg.region, quality: cfg.quality, ext: cfg.ext, refreshHours: cfg.refreshHours,
     token: cfg.token, lastRefresh: cfg.lastRefresh, busy: state.busy, step: state.step, error: state.error,
     counts: lineup ? { list: lineup.list.length, spare: lineup.spare.length, noGuide: lineup.list.filter(c => !c.guideOk).length, guide: Object.keys(guide).length, all: items.length } : null,
     version: lineup && lineup.version, regions: sky.UK_REGIONS,
+    pair: { code: pairCode().code, until: pair.until },
   };
 }
 
@@ -273,6 +280,20 @@ const server = http.createServer(async (req, res) => {
       return gz ? rs.pipe(zlib.createGzip()).pipe(res) : rs.pipe(res);
     }
 
+    // Nebula checks an address is an organiser, then swaps the pairing code for the key
+    if (p === '/hello') return json(res, { app: 'nebula-organiser', ready: !!lineup, channels: lineup ? lineup.list.length : 0 });
+    if (p === '/pair') {
+      if (Date.now() < pair.lockUntil) return json(res, { ok: false, msg: 'Too many wrong codes. Try again in a few minutes.' }, 429);
+      const code = String(u.searchParams.get('code') || '').replace(/\D/g, '');
+      const cur = pairCode();
+      if (!code || code !== cur.code) {
+        if (++pair.fails >= 5) { pair.fails = 0; pair.lockUntil = Date.now() + 5 * 60e3; pairCode(true); }
+        return json(res, { ok: false, msg: 'That code is wrong or has run out. Check the code in Nebula Organiser.' }, 403);
+      }
+      pair.fails = 0;
+      return json(res, { ok: true, name: 'Nebula Organiser', token: cfg.token, playlist: `/list/${cfg.token}/playlist.m3u`, epg: `/list/${cfg.token}/epg.xml`, channels: lineup ? lineup.list.length : 0 });
+    }
+
     // Everything else is the editor: only through Home Assistant
     if (!isAdmin(req)) return send(res, 403, 'text/plain', 'Open Nebula Organiser from the Home Assistant sidebar');
 
@@ -284,6 +305,7 @@ const server = http.createServer(async (req, res) => {
       if (typeof b.pass === 'string' && b.pass) cfg.pass = b.pass;
       if (b.refreshHours) cfg.refreshHours = Math.max(2, Math.min(48, +b.refreshHours || 12));
       if (b.newToken) cfg.token = crypto.randomBytes(9).toString('base64url');
+      if (b.newCode) pairCode(true);
       writeJSON(F.cfg, cfg);
       if (b.refresh) refresh(); else if (items.length) rebuildSoon();
       return json(res, publicState());

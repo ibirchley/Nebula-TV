@@ -129,6 +129,11 @@ function render(){const m=$('#main');
       <label>Stream type<select id="c_ext"><option value="ts" ${S.ext!=='m3u8'?'selected':''}>TS (usual)</option><option value="m3u8" ${S.ext==='m3u8'?'selected':''}>HLS (m3u8)</option></select></label>
       <label>Refresh every<select id="c_hours">${[6,12,24].map(h=>`<option value="${h}" ${+S.refreshHours===h?'selected':''}>${h} hours</option>`).join('')}</select></label></div>
       <div class="bar" style="margin:14px 0 0"><button class="btn" id="save">Save and refresh</button></div></div>
+    <div class="card"><h2>Add to a TV with a code</h2>
+      <p class="hint">In Nebula: Settings → Playlists → Add playlist → <b>Nebula Organiser</b>. Type this Home Assistant's address and this code.</p>
+      <div style="font-size:44px;font-weight:800;letter-spacing:10px;color:var(--teal,#3ddcc4);margin:6px 0">${esc((S.pair&&S.pair.code||'').replace(/(\d{3})(\d{3})/,'$1 $2'))}</div>
+      <p class="hint">Address at home: <b>${esc(location.hostname)}</b> · away: your Tailscale address (starts 100.). The code changes every 15 minutes.</p>
+      <div class="bar" style="margin-top:10px"><button class="btn" id="newcode">New code</button></div></div>
     <div class="card"><h2>Links for Nebula TV</h2>
       <p class="hint">In Nebula: Settings → Playlists → add an M3U playlist with this address. The guide comes with it.</p>
       <b style="font-size:13px">At home</b><div class="link">${esc(home)}/playlist.m3u</div>
@@ -136,6 +141,7 @@ function render(){const m=$('#main');
       <p class="hint">Your Tailscale address for Home Assistant is in the Tailscale add-on or app (starts 100.). The key in these links keeps the list private: if one gets shared, make a new key.</p>
       <div class="bar" style="margin-top:10px"><button class="danger" id="newkey">Make a new key</button></div></div>`;
     $('#save').onclick=async()=>{await api('api/config',{server:$('#c_server').value,user:$('#c_user').value,pass:$('#c_pass').value,region:$('#c_region').value,quality:$('#c_quality').value,ext:$('#c_ext').value,refreshHours:$('#c_hours').value,refresh:true});toast('Saved, refreshing');tick()};
+    $('#newcode').onclick=async()=>{await api('api/config',{newCode:true});await loadState();render()};
     $('#newkey').onclick=async()=>{if(!confirm('Make a new key? Every TV will need the new link.'))return;await api('api/config',{newToken:true});await loadState();render();toast('New key made')};
   }
 }

@@ -1,8 +1,8 @@
 name: Nebula Organiser
-version: "1.0.0"
+version: "1.1.0"
 slug: nebula_organiser
 description: Your Sky-style channel list and tidy TV guide for every Nebula TV
-url: https://github.com/ibirchley/Nebula-TV
+url: https://github.com/ibirchley/nebula-addons
 arch:
   - amd64
   - aarch64
