@@ -46,8 +46,8 @@ const UA = { 'User-Agent': 'Mozilla/5.0 (Linux; Android 11) Nebula-Organiser/1.0
 const base = () => cfg.server.replace(/\/+$/, '');
 
 // ---------- provider ----------
-async function getJSON(action) {
-  const u = `${base()}/player_api.php?username=${encodeURIComponent(cfg.user)}&password=${encodeURIComponent(cfg.pass)}&action=${action}`;
+async function getJSON(action, extra) {
+  const u = `${base()}/player_api.php?username=${encodeURIComponent(cfg.user)}&password=${encodeURIComponent(cfg.pass)}&action=${action}${extra || ''}`;
   const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(60000) });
   if (!r.ok) throw new Error(`The provider answered ${r.status} for ${action}`);
   return r.json();
@@ -84,6 +84,8 @@ async function fetchVod() {
     cats.push({ kind, name, count: n[String(c.category_id)] || 0, country: world.country({ name: '', group: name }) || '', adult: ADULT.test(name) });
   }
   vod = { cats, t: Date.now(), movies: vs.length, series: ss.length };
+  let auth = null; try { const a = await getJSON(''); if (a && a.user_info) auth = { user_info: { auth: a.user_info.auth, status: a.user_info.status, exp_date: a.user_info.exp_date, max_connections: a.user_info.max_connections, is_trial: a.user_info.is_trial }, server_info: { timezone: (a.server_info || {}).timezone } }; } catch { }
+  VL.setRaw({ vc, vs, sc, ss, auth });
   writeJSON(F.vod, vod); log('films', vs.length, 'series', ss.length, 'categories', cats.length);
 }
 const vodCfg = () => Object.assign({ hidden: null, renames: {}, order: [], tidy: true }, cfg.vod || {});
@@ -106,6 +108,7 @@ function vodOut() {   // what Nebula needs: the provider login plus which catego
   const st = vodState();
   return { v: 1, provider: { server: cfg.server, user: cfg.user, pass: cfg.pass, format: cfg.ext === 'm3u8' ? 'm3u8' : 'ts' },
     provider2: cfg.user2 && cfg.pass2 ? { server: cfg.server, user: cfg.user2, pass: cfg.pass2 } : null, main: 'a',
+    cat: cfg.vodPrep === false ? 0 : VL.st.catT || 0, det: cfg.vodPrep === false ? 0 : VL.st.detT || 0,
     hidden: st.filter(c => !c.shown).map(c => c.key), renames: Object.fromEntries(st.filter(c => c.label !== c.name).map(c => [c.key, c.label])), order: st.filter(c => c.shown).map(c => c.key) };
 }
 
@@ -166,6 +169,20 @@ const xesc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace
 const X = require('./extras')({ CACHE, DATA, log, walkXml, attr, unesc });
 const P = require('./push')({ CACHE, DATA, log });
 const Lw = require('./lib')({ CACHE, log });
+const VL = require('./vodlib')({ CACHE, DATA, log });
+const shownSet = () => new Set(vodState().filter(c => c.shown).map(c => c.key));
+const vodBuild = () => { try { return VL.build(shownSet(), Lw.get()); } catch (e) { log('catalogue', e.message); return false; } };
+let libJob = false;
+async function runLibJob(force) {   // posters and details: slow and steady, never in the way
+  if (libJob || !VL.hasRaw() || cfg.vodPrep === false) return; libJob = true;
+  try {
+    const step = t => { VL.st.msg = t; };
+    await VL.posters(shownSet(), Lw.get(), +cfg.posterMax || 3000, step); vodBuild(); pushAll(1000);
+    await VL.details(shownSet(), Lw.get(), getJSON, { films: +cfg.posterMax || 3000, series: Math.round((+cfg.posterMax || 3000) / 2), perRun: force ? 400 : 1500, gap: 700 }, step);
+    vodBuild(); pushAll(1000); VL.st.msg = ''; cfg.libJobAt = Date.now(); writeJSON(F.cfg, cfg);
+  } catch (e) { log('library job', e.message); } finally { libJob = false; }
+}
+setInterval(() => { if (!libJob && VL.hasRaw() && new Date().getHours() === 3 && Date.now() - (cfg.libJobAt || 0) > 20 * 3600e3) runLibJob(false); }, 10 * 60e3);
 const C = require('./check')({ log });
 Object.assign(C.st, readJSON(F.dead, {}), { running: false });
 let checkCred = null;
@@ -203,7 +220,7 @@ async function runRecheck() {
 setInterval(() => { if (!state.busy) runRecheck().catch(e => log('recheck', e.message)); }, 45 * 60e3);
 // Every night at about 4 am (Home Assistant's time zone)
 setInterval(() => { if (cfg.check !== false && lineup && !C.st.running && !state.busy && new Date().getHours() === (+cfg.checkHour || 4) && Date.now() - (C.st.t || 0) > 20 * 3600e3) runCheck(); }, 10 * 60e3);
-const pushCtx = () => ({ lineup, makeM3U, logoFile: h => path.join(DATA, 'logos', h), epgOut: F.epgOut, org: vod.cats.length ? vodOut() : null, lib: Lw.get() });
+const pushCtx = () => ({ lineup, makeM3U, logoFile: h => path.join(DATA, 'logos', h), epgOut: F.epgOut, org: vod.cats.length ? vodOut() : null, lib: Lw.get(), vl: cfg.vodPrep === false ? null : VL });
 const pushAll = ms => { if ((cfg.tvs || []).length && lineup) P.soon(cfg.tvs, pushCtx, ms); };
 setInterval(() => { for (const tv of cfg.tvs || []) { const st = P.status[tv.id]; if (tv.on !== false && lineup && (!st || (!st.ok && !st.busy))) P.send(tv, pushCtx(), false); } }, 20 * 60e3);
 const allGuide = () => Object.assign({}, X.channels(), guide);
@@ -376,7 +393,7 @@ async function refresh(full) {
   state.busy = true; state.error = '';
   try {
     await fetchChannels();
-    if (full !== false) { await fetchVod(); try { await Lw.update(false, t => { state.step = t; }); } catch (e) { log('originals', e.message); } await fetchGuide(); await readGuideChannels(); }
+    if (full !== false) { await fetchVod(); try { await Lw.update(false, t => { state.step = t; }); } catch (e) { log('originals', e.message); } vodBuild(); await fetchGuide(); await readGuideChannels(); }
     state.step = 'Building your channel list';
     buildLineup();
     await extrasStep(false);
@@ -504,6 +521,7 @@ function publicState() {
     token: cfg.token, lastRefresh: cfg.lastRefresh, busy: state.busy, step: state.step, error: state.error,
     counts: lineup ? { list: lineup.list.length, spare: lineup.spare.length, noGuide: lineup.list.filter(c => !c.guideOk).length, guide: Object.keys(guide).length, all: items.length } : null,
     extGuide: cfg.extGuide !== false, usLocal: cfg.usLocal !== false, logos: cfg.logos !== false, logoExtra: cfg.logoExtra !== false, guideDays: +cfg.guideDays || 7, extraGuides: cfg.extraGuides || [],
+    vodPrep: { on: cfg.vodPrep !== false, posterMax: +cfg.posterMax || 3000, posters: VL.st.posters, details: VL.st.details, films: (VL.st.counts || {}).films || 0, series: (VL.st.counts || {}).series || 0, running: libJob, msg: VL.st.msg || '', at: cfg.libJobAt || 0 },
     check: { on: cfg.check !== false, hideDead: !!cfg.hideDead, running: C.st.running, done: C.st.done, total: C.st.total, msg: C.st.msg, t: C.st.t || 0, ok: C.st.ok || 0, swapped: C.st.swapped || 0, none: C.st.none || 0, blocked: !!C.st.blocked },
     tvs: (cfg.tvs || []).map(t => ({ id: t.id, name: t.name, ip: t.ip, main: t.main || 'a', on: t.on !== false, status: P.status[t.id] || null })),
     guides: X.guideStatus(), logoInfo: X.logoStatus(lineup && lineup.list),
@@ -521,6 +539,14 @@ const server = http.createServer(async (req, res) => {
     // What the TVs load (needs the private key in the address)
     const lg = p.match(/^\/list\/([^/]+)\/logo\/([0-9a-f]{16})\.png$/);
     if (lg) { if (lg[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key'); return X.serveLogo(lg[2], res); }
+    const vf = p.match(/^\/list\/([^/]+)\/(vod\.json\.gz|details\.json\.gz|poster\/([0-9a-f]{16})\.jpg)$/);
+    if (vf) {
+      if (vf[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key');
+      const f = vf[3] ? VL.posterPath(vf[3]) : vf[2] === 'vod.json.gz' ? VL.files.cat : VL.files.detgz;
+      if (!fs.existsSync(f)) return send(res, 404, 'text/plain', 'Not ready');
+      res.writeHead(200, { 'Content-Type': vf[3] ? 'image/jpeg' : 'application/gzip', 'Cache-Control': vf[3] ? 'public, max-age=604800' : 'no-store', 'Access-Control-Allow-Origin': '*' });
+      return fs.createReadStream(f).pipe(res);
+    }
     const lj = p.match(/^\/list\/([^/]+)\/lib\.json$/);
     if (lj) { if (lj[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key'); return json(res, Lw.get() || {}); }
     const oj = p.match(/^\/list\/([^/]+)\/org\.json$/);
@@ -568,7 +594,8 @@ const server = http.createServer(async (req, res) => {
       if (b.newToken) cfg.token = crypto.randomBytes(9).toString('base64url');
       if (b.newCode) pairCode(true);
       if ('setupDone' in b) cfg.setupDone = !!b.setupDone;
-      for (const k of ['check', 'hideDead']) if (k in b) cfg[k] = !!b[k];
+      for (const k of ['check', 'hideDead', 'vodPrep']) if (k in b) cfg[k] = !!b[k];
+      if ('posterMax' in b) cfg.posterMax = Math.max(200, Math.min(10000, Math.round(+b.posterMax) || 3000));
       for (const k of ['extGuide', 'usLocal', 'logos', 'logoExtra']) if (k in b) cfg[k] = !!b[k];
       if ('guideDays' in b) cfg.guideDays = Math.max(1, Math.min(14, Math.round(+b.guideDays) || 7));
       if (Array.isArray(b.extraGuides)) cfg.extraGuides = b.extraGuides.map(x => String(x).trim()).filter(x => /^https?:\/\/\S+$/i.test(x)).slice(0, 6);
@@ -677,6 +704,7 @@ const server = http.createServer(async (req, res) => {
       const b = await body(req);
       if (b.stop) { C.st.stop = true; return json(res, { ok: true }); }
       if (b.recheck) { runRecheck().catch(() => { }); return json(res, { ok: true }); }
+      if (b.library) { if (libJob) return json(res, { ok: false, msg: 'Already getting posters and details' }); runLibJob(true); return json(res, { ok: true }); }
       if (C.st.running) return json(res, { ok: false, msg: 'A check is already running' });
       if (!lineup) return json(res, { ok: false, msg: 'No list yet' });
       runCheck(); return json(res, { ok: true });
@@ -695,7 +723,7 @@ const server = http.createServer(async (req, res) => {
         if ('tidy' in b) v.tidy = !!b.tidy;
         if (Array.isArray(b.order)) { const rest = v.order.filter(k => !b.order.includes(k)); v.order = [...b.order.map(String), ...rest]; }
         v.hidden = [...hidden]; cfg.vod = v; writeJSON(F.cfg, cfg);
-        pushAll(1500);
+        vodBuild(); pushAll(1500);
       }
       return json(res, { cats: vodState(), movies: vod.movies || 0, series: vod.series || 0, t: vod.t, tidy: vodCfg().tidy });
     }
@@ -796,7 +824,8 @@ server.listen(PORT, '0.0.0.0', () => log(`Nebula Organiser on port ${PORT}`));
 // Straight after an update: fetch logos, free guides and film categories if they've never been fetched
 setTimeout(async () => {
   if (state.busy || !lineup || !cfg.server) return;
-  const li = X.logoStatus(lineup.list), needLogos = cfg.logos !== false && !li.tl, needGuides = cfg.extGuide !== false && !X.guideStatus().length && lineup.list.some(c => !c.guideOk), needVod = !vod.t, needLib = !Lw.get();
+  const li = X.logoStatus(lineup.list), needLogos = cfg.logos !== false && !li.tl, needGuides = cfg.extGuide !== false && !X.guideStatus().length && lineup.list.some(c => !c.guideOk), needVod = !vod.t || !VL.hasRaw(), needLib = !Lw.get();
+  setTimeout(() => { if (!state.busy) { vodBuild(); pushAll(2000); } if (!cfg.libJobAt) runLibJob(true); }, 90000);
   if (!needLogos && !needGuides && !needVod && !needLib) return;
   state.busy = true;
   try { if (needVod) await fetchVod(); if (needLib) await Lw.update(true, t => { state.step = t; }).catch(() => { }); if (needLogos || needGuides) await extrasStep(false); await writeGuide(); } catch (e) { log('catch-up', e.message); } finally { state.busy = false; state.step = ''; }

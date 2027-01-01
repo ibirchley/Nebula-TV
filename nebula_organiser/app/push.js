@@ -20,7 +20,7 @@ module.exports = function ({ CACHE, DATA, log }) {
   const put = (tv, f, body, done) => req(tv, 'POST', `/org/put?ck=${encodeURIComponent(tv.key)}&f=${encodeURIComponent(f)}${done ? '&done=1' : ''}`, body, 120000);
 
   /** lineup: {list, version}; makeM3U(list, epgUrl, logoBase); logoFile(hash) -> path; epgOut: guide file */
-  async function send(tv, { lineup, makeM3U, logoFile, epgOut, org, lib }, force) {
+  async function send(tv, { lineup, makeM3U, logoFile, epgOut, org, lib, vl }, force) {
     const st = status[tv.id] = Object.assign(status[tv.id] || {}, { busy: true });
     try {
       const have = JSON.parse(await req(tv, 'GET', `/org/have?ck=${encodeURIComponent(tv.key)}`));
@@ -41,6 +41,14 @@ module.exports = function ({ CACHE, DATA, log }) {
       // which film and series categories to show (Nebula loads those straight from the provider)
       const oj = org ? Buffer.from(JSON.stringify(Object.assign({}, org, { main: tv.main === 'b' ? 'b' : 'a' }))) : null;
       if (oj && (force || st.org !== oj.toString())) { await put(tv, 'org.json', oj); st.org = oj.toString(); st.orgNew = true; }
+      // films and series: posters the TV doesn't have, then the slim catalogue and the details
+      if (vl) {
+        const pg = new Set(have.posters || []); let np = 0;
+        for (const h of vl.posterHashes()) { if (pg.has(h)) continue; await put(tv, `poster/${h}.jpg`, fs.readFileSync(vl.posterPath(h))); np++; }
+        if (np) { st.posterN = np; log('posters sent', np); }
+        if (vl.st.catT && fs.existsSync(vl.files.cat) && (force || st.catT !== vl.st.catT)) { await put(tv, 'vod.json.gz', fs.readFileSync(vl.files.cat)); st.catT = vl.st.catT; st.orgNew = true; }
+        if (vl.st.detT && fs.existsSync(vl.files.detgz) && (force || st.detT !== vl.st.detT)) { await put(tv, 'details.json.gz', fs.readFileSync(vl.files.detgz)); st.detT = vl.st.detT; st.orgNew = true; }
+      }
       // streaming originals (Netflix, Prime Video…) so Nebula doesn't look them up itself
       if (lib && lib.t && (force || st.libT !== lib.t)) { await put(tv, 'lib.json', Buffer.from(JSON.stringify(lib))); st.libT = lib.t; st.orgNew = true; }
       // the list last, which tells Nebula to load everything

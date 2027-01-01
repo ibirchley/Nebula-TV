@@ -52,3 +52,7 @@ Nebula (build 298 and later) leaves the channel check, logos and free guides to 
 ## Two logins
 
 Add a second username and password (same server) under **Setup → Provider and picture**. Nebula (build 299 or later) then has two connections on each TV: it watches on one and records, or shows a second picture, on the other, for channels, films and series. Under **Send to TVs**, choose which login each TV streams on first, so two TVs can each use their own. The channel check uses whichever login has a free connection.
+
+## Films and series, ready-made
+
+With *Prepare films and series here* on (Films tab), Home Assistant sends each TV a slim catalogue of just the categories you show, small posters for the top titles (3,000 by default), the sorting Nebula's library uses (versions, streaming services, genres) and details for those titles (plot, cast, episodes). Posters and details are fetched slowly at about 3 am so the provider isn't hammered, and catch up over a few nights. Nebula (build 301 or later) reads all of it from the TV itself; anything not prepared still comes from the provider as before.
