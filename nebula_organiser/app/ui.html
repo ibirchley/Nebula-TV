@@ -132,7 +132,7 @@ async function loadState(){S=await api('api/state');const st=$('#status');st.cla
   $('#refresh').disabled=S.busy;const b=$('#tbadge');if(S.counts&&S.counts.noGuide){b.hidden=false;b.textContent=S.counts.noGuide}else b.hidden=true}
 async function loadAll(){const r=await Promise.all([api('api/lineup'),api('api/groups'),loadState()]);L=r[0];G=r[1]}
 let busyWas=false;setInterval(async()=>{await loadState();if(busyWas&&!S.busy){await loadAll();FIX=null;PG=null;V=null;if(!dragging&&!editing&&tab!=='remote')render()}if(W.step===3)wizRender();if(tab==='tidy'&&S.check&&(S.check.running||checkWas)&&!editing){FIX=FIX;render()}checkWas=S.check&&S.check.running;busyWas=S.busy},3000);let checkWas=false;
-$$('#nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));window.scrollTo(0,0);render()});
+$$('#nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;try{localStorage.setItem('org.tab',tab==='remote'?'remote':'')}catch{}$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));window.scrollTo(0,0);render()});
 $('#refresh').onclick=async()=>{await api('api/refresh',{});busyWas=true;toast('Refreshing from your provider');loadState()};
 let soon;const refreshSoon=(ms)=>{clearTimeout(soon);soon=setTimeout(async()=>{await loadAll();FIX=null;if(!dragging&&!editing&&tab!=='remote')render()},ms||400)};
 
@@ -473,6 +473,8 @@ async function wizRender(){const w=$('#wiz');if(!W.step){w.innerHTML='';return}d
     else{await api('api/config',{setupDone:true});await loadState();wizClose();tab='list';render();return}
     wizRender()}}
 
+/* opened from a home-screen shortcut straight after using the remote: go back to it */
+try{const want=/(^|[#&?])remote\b/.test(location.hash+location.search)||localStorage.getItem('org.tab')==='remote';if(want){tab='remote';$$('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t==='remote'))}}catch{}
 (async()=>{await loadAll();render();if(!S.setupDone)wizOpen()})();
 </script>
 </body>

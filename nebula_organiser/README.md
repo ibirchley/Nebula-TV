@@ -73,7 +73,7 @@ Live scores for Nebula's **Sports centre** are fetched here, once a minute while
 
 ## Phone remote
 
-The **Remote** tab is Nebula's own phone remote (buttons, typing, search and the rest), working through Home Assistant: at home, or anywhere through the Home Assistant app and Nabu Casa, without the krausenbench.co.uk relay. The buttons go from Home Assistant straight to the TV on your home network, so it works with a VPN on the TV. Needs Nebula build 305 or later. (Listening on the phone's headphones still needs the phone on home Wi-Fi.)
+The **Remote** tab is Nebula's own phone remote (buttons, typing, search and the rest), working through Home Assistant: at home, or anywhere through the Home Assistant app and Nabu Casa, without the krausenbench.co.uk relay. The buttons go from Home Assistant straight to the TV on your home network, so it works with a VPN on the TV. Needs Nebula build 305 or later. (Listening on the phone's headphones still needs the phone on home Wi-Fi.) The organiser reopens on the Remote tab if that's where you were, so a home-screen shortcut to it (Home Assistant app → Settings → Companion app → Manage shortcuts) opens straight to the remote.
 
 ## Home Assistant sensors and alerts
 
