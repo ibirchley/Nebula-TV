@@ -165,6 +165,7 @@ const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;
 const xesc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const X = require('./extras')({ CACHE, DATA, log, walkXml, attr, unesc });
 const P = require('./push')({ CACHE, DATA, log });
+const Lw = require('./lib')({ CACHE, log });
 const C = require('./check')({ log });
 Object.assign(C.st, readJSON(F.dead, {}), { running: false });
 let checkCred = null;
@@ -202,7 +203,7 @@ async function runRecheck() {
 setInterval(() => { if (!state.busy) runRecheck().catch(e => log('recheck', e.message)); }, 45 * 60e3);
 // Every night at about 4 am (Home Assistant's time zone)
 setInterval(() => { if (cfg.check !== false && lineup && !C.st.running && !state.busy && new Date().getHours() === (+cfg.checkHour || 4) && Date.now() - (C.st.t || 0) > 20 * 3600e3) runCheck(); }, 10 * 60e3);
-const pushCtx = () => ({ lineup, makeM3U, logoFile: h => path.join(DATA, 'logos', h), epgOut: F.epgOut, org: vod.cats.length ? vodOut() : null });
+const pushCtx = () => ({ lineup, makeM3U, logoFile: h => path.join(DATA, 'logos', h), epgOut: F.epgOut, org: vod.cats.length ? vodOut() : null, lib: Lw.get() });
 const pushAll = ms => { if ((cfg.tvs || []).length && lineup) P.soon(cfg.tvs, pushCtx, ms); };
 setInterval(() => { for (const tv of cfg.tvs || []) { const st = P.status[tv.id]; if (tv.on !== false && lineup && (!st || (!st.ok && !st.busy))) P.send(tv, pushCtx(), false); } }, 20 * 60e3);
 const allGuide = () => Object.assign({}, X.channels(), guide);
@@ -375,7 +376,7 @@ async function refresh(full) {
   state.busy = true; state.error = '';
   try {
     await fetchChannels();
-    if (full !== false) { await fetchVod(); await fetchGuide(); await readGuideChannels(); }
+    if (full !== false) { await fetchVod(); try { await Lw.update(false, t => { state.step = t; }); } catch (e) { log('originals', e.message); } await fetchGuide(); await readGuideChannels(); }
     state.step = 'Building your channel list';
     buildLineup();
     await extrasStep(false);
@@ -520,6 +521,8 @@ const server = http.createServer(async (req, res) => {
     // What the TVs load (needs the private key in the address)
     const lg = p.match(/^\/list\/([^/]+)\/logo\/([0-9a-f]{16})\.png$/);
     if (lg) { if (lg[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key'); return X.serveLogo(lg[2], res); }
+    const lj = p.match(/^\/list\/([^/]+)\/lib\.json$/);
+    if (lj) { if (lj[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key'); return json(res, Lw.get() || {}); }
     const oj = p.match(/^\/list\/([^/]+)\/org\.json$/);
     if (oj) { if (oj[1] !== cfg.token) return send(res, 403, 'text/plain', 'Wrong key'); return json(res, vod.cats.length ? vodOut() : {}); }
     const m = p.match(/^\/list\/([^/]+)\/(playlist\.m3u|epg\.xml|version)$/);
@@ -793,10 +796,10 @@ server.listen(PORT, '0.0.0.0', () => log(`Nebula Organiser on port ${PORT}`));
 // Straight after an update: fetch logos, free guides and film categories if they've never been fetched
 setTimeout(async () => {
   if (state.busy || !lineup || !cfg.server) return;
-  const li = X.logoStatus(lineup.list), needLogos = cfg.logos !== false && !li.tl, needGuides = cfg.extGuide !== false && !X.guideStatus().length && lineup.list.some(c => !c.guideOk), needVod = !vod.t;
-  if (!needLogos && !needGuides && !needVod) return;
+  const li = X.logoStatus(lineup.list), needLogos = cfg.logos !== false && !li.tl, needGuides = cfg.extGuide !== false && !X.guideStatus().length && lineup.list.some(c => !c.guideOk), needVod = !vod.t, needLib = !Lw.get();
+  if (!needLogos && !needGuides && !needVod && !needLib) return;
   state.busy = true;
-  try { if (needVod) await fetchVod(); if (needLogos || needGuides) await extrasStep(false); await writeGuide(); } catch (e) { log('catch-up', e.message); } finally { state.busy = false; state.step = ''; }
+  try { if (needVod) await fetchVod(); if (needLib) await Lw.update(true, t => { state.step = t; }).catch(() => { }); if (needLogos || needGuides) await extrasStep(false); await writeGuide(); } catch (e) { log('catch-up', e.message); } finally { state.busy = false; state.step = ''; }
 }, 12000);
 
 // Keep the list fresh
