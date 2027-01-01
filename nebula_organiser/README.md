@@ -46,3 +46,7 @@ When a channel's best version stops working, the TVs get the best working spare 
 Spare versions of each channel are sent too, so Nebula's **Versions** button (V while watching) lets you switch on the TV.
 
 Nebula (build 298 and later) leaves the channel check, logos and free guides to the organiser when an organiser playlist is in use. With playlists loaded straight into Nebula, it does them itself as before.
+
+## Two logins
+
+Add a second username and password (same server) under **Setup → Provider and picture**. Nebula (build 299 or later) then has two connections on each TV: it watches on one and records, or shows a second picture, on the other, for channels, films and series. Under **Send to TVs**, choose which login each TV streams on first, so two TVs can each use their own. The channel check uses whichever login has a free connection.

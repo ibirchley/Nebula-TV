@@ -39,7 +39,7 @@ module.exports = function ({ CACHE, DATA, log }) {
         await put(tv, 'epg.xml.gz', fs.readFileSync(gzFile)); st.guideAt = gm;
       }
       // which film and series categories to show (Nebula loads those straight from the provider)
-      const oj = org ? Buffer.from(JSON.stringify(org)) : null;
+      const oj = org ? Buffer.from(JSON.stringify(Object.assign({}, org, { main: tv.main === 'b' ? 'b' : 'a' }))) : null;
       if (oj && (force || st.org !== oj.toString())) { await put(tv, 'org.json', oj); st.org = oj.toString(); st.orgNew = true; }
       // the list last, which tells Nebula to load everything
       if (force || st.version !== lineup.version || sent || st.orgNew) { st.orgNew = false;

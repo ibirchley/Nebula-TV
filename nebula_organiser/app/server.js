@@ -105,6 +105,7 @@ function vodState() {
 function vodOut() {   // what Nebula needs: the provider login plus which categories to show, their names and order
   const st = vodState();
   return { v: 1, provider: { server: cfg.server, user: cfg.user, pass: cfg.pass, format: cfg.ext === 'm3u8' ? 'm3u8' : 'ts' },
+    provider2: cfg.user2 && cfg.pass2 ? { server: cfg.server, user: cfg.user2, pass: cfg.pass2 } : null, main: 'a',
     hidden: st.filter(c => !c.shown).map(c => c.key), renames: Object.fromEntries(st.filter(c => c.label !== c.name).map(c => [c.key, c.label])), order: st.filter(c => c.shown).map(c => c.key) };
 }
 
@@ -166,14 +167,23 @@ const X = require('./extras')({ CACHE, DATA, log, walkXml, attr, unesc });
 const P = require('./push')({ CACHE, DATA, log });
 const C = require('./check')({ log });
 Object.assign(C.st, readJSON(F.dead, {}), { running: false });
+let checkCred = null;
+async function loginInfo(u, p) { try { const r = await fetch(`${base()}/player_api.php?username=${encodeURIComponent(u)}&password=${encodeURIComponent(p)}`, { headers: UA, signal: AbortSignal.timeout(15000) }); const j = await r.json(); const x = (j && j.user_info) || {}; return { max: +x.max_connections || 0, active: +x.active_cons || 0 }; } catch { return null; } }
+async function freeLogin() {   // {max, active} of the login the check will use next
+  const L = [[cfg.user, cfg.pass]]; if (cfg.user2 && cfg.pass2) L.push([cfg.user2, cfg.pass2]);
+  let last = null;
+  for (const [u, p] of L) { const a = await loginInfo(u, p); last = a; if (!a || !a.max || a.active < a.max) { checkCred = [u, p]; return a || { max: 0, active: 0 }; } }
+  return last;
+}
+const checkUrl = c => { const [u, p] = checkCred || [cfg.user, cfg.pass]; return `${base()}/live/${encodeURIComponent(u)}/${encodeURIComponent(p)}/${c.key}.${cfg.ext === 'm3u8' ? 'm3u8' : 'ts'}`; };
 async function runCheck() {
   if (!lineup || C.st.running) return;
   const byKey = new Map(items.map(c => [c.key, c]));
   const dead = await C.run({
     list: lineup.list,
     alts: c => ((lineup.alts[c.num] || []).filter(k => k !== c.key)).map(k => byKey.get(k)).filter(Boolean),
-    url: streamUrl,
-    account: async () => { const j = await getJSON(''); const u = (j && j.user_info) || {}; return { max: +u.max_connections || 0, active: +u.active_cons || 0 }; },
+    url: checkUrl,
+    account: freeLogin,
   });
   const keep = ({ t, ok, bad, swapped, none, dead, msg, blocked }) => ({ t, ok, bad, swapped, none, dead, msg, blocked });
   writeJSON(F.dead, keep(C.st));
@@ -186,8 +196,7 @@ async function runRecheck() {
   for (const c of lineup.list) for (const k of lineup.alts[c.num] || [c.key]) if (dead[k] && byKey.has(k)) want.push(byKey.get(k));
   if (!want.length) return;
   want.sort((a, b) => sky.quality(b, cfg.quality || 'hd', false) - sky.quality(a, cfg.quality || 'hd', false));
-  const back = await C.recheck({ items: want, url: streamUrl,
-    account: async () => { const j = await getJSON(''); const u = (j && j.user_info) || {}; return { max: +u.max_connections || 0, active: +u.active_cons || 0 }; } });
+  const back = await C.recheck({ items: want, url: checkUrl, account: freeLogin });
   if (back.length) { writeJSON(F.dead, Object.assign(readJSON(F.dead, {}), { dead: C.st.dead })); rebuildSoon(); }
 }
 setInterval(() => { if (!state.busy) runRecheck().catch(e => log('recheck', e.message)); }, 45 * 60e3);
@@ -490,12 +499,12 @@ function countryState() {
 }
 function publicState() {
   return {
-    server: cfg.server, user: cfg.user, hasPass: !!cfg.pass, region: cfg.region, quality: cfg.quality, ext: cfg.ext, refreshHours: cfg.refreshHours,
+    server: cfg.server, user: cfg.user, hasPass: !!cfg.pass, user2: cfg.user2 || '', hasPass2: !!cfg.pass2, region: cfg.region, quality: cfg.quality, ext: cfg.ext, refreshHours: cfg.refreshHours,
     token: cfg.token, lastRefresh: cfg.lastRefresh, busy: state.busy, step: state.step, error: state.error,
     counts: lineup ? { list: lineup.list.length, spare: lineup.spare.length, noGuide: lineup.list.filter(c => !c.guideOk).length, guide: Object.keys(guide).length, all: items.length } : null,
     extGuide: cfg.extGuide !== false, usLocal: cfg.usLocal !== false, logos: cfg.logos !== false, logoExtra: cfg.logoExtra !== false, guideDays: +cfg.guideDays || 7, extraGuides: cfg.extraGuides || [],
     check: { on: cfg.check !== false, hideDead: !!cfg.hideDead, running: C.st.running, done: C.st.done, total: C.st.total, msg: C.st.msg, t: C.st.t || 0, ok: C.st.ok || 0, swapped: C.st.swapped || 0, none: C.st.none || 0, blocked: !!C.st.blocked },
-    tvs: (cfg.tvs || []).map(t => ({ id: t.id, name: t.name, ip: t.ip, on: t.on !== false, status: P.status[t.id] || null })),
+    tvs: (cfg.tvs || []).map(t => ({ id: t.id, name: t.name, ip: t.ip, main: t.main || 'a', on: t.on !== false, status: P.status[t.id] || null })),
     guides: X.guideStatus(), logoInfo: X.logoStatus(lineup && lineup.list),
     version: lineup && lineup.version, regions: sky.UK_REGIONS, setupDone: !!cfg.setupDone || (!!cfg.server && !!lineup && !!cfg.lastRefresh),
     pair: { code: pairCode().code, until: pair.until },
@@ -550,6 +559,8 @@ const server = http.createServer(async (req, res) => {
       const b = await body(req);
       for (const k of ['server', 'user', 'region', 'quality', 'ext']) if (typeof b[k] === 'string') cfg[k] = b[k].trim();
       if (typeof b.pass === 'string' && b.pass) cfg.pass = b.pass;
+      if (typeof b.user2 === 'string') { cfg.user2 = b.user2.trim(); if (!cfg.user2) cfg.pass2 = ''; }
+      if (typeof b.pass2 === 'string' && b.pass2) cfg.pass2 = b.pass2;
       if (b.refreshHours) cfg.refreshHours = Math.max(2, Math.min(48, +b.refreshHours || 12));
       if (b.newToken) cfg.token = crypto.randomBytes(9).toString('base64url');
       if (b.newCode) pairCode(true);
@@ -600,7 +611,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/test' && req.method === 'POST') {   // check a login without saving it
       const b = await body(req);
       try {
-        const sv = String(b.server || cfg.server || '').trim().replace(/\/+$/, ''), us = String(b.user || cfg.user || ''), pw = String(b.pass || cfg.pass || '');
+        const sv = String(b.server || cfg.server || '').trim().replace(/\/+$/, ''), us = String(b.user || (b.second ? cfg.user2 : cfg.user) || ''), pw = String(b.pass || (b.second ? cfg.pass2 : cfg.pass) || '');
         if (!/^https?:\/\//i.test(sv)) return json(res, { ok: false, msg: 'The server address should start with http:// or https://' });
         const r = await fetch(`${sv}/player_api.php?username=${encodeURIComponent(us)}&password=${encodeURIComponent(pw)}`, { headers: UA, signal: AbortSignal.timeout(20000) });
         const j = await r.json().catch(() => ({}));
@@ -698,6 +709,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, { ok: true, msg: 'Saved: it will be sent once your list is ready' });
       }
       if (b.remove) { cfg.tvs = cfg.tvs.filter(t => t.id !== b.remove); writeJSON(F.cfg, cfg); return json(res, { ok: true }); }
+      if (b.main && b.main.id) { const tv = cfg.tvs.find(t => t.id === b.main.id); if (tv) { tv.main = b.main.v === 'b' ? 'b' : 'a'; writeJSON(F.cfg, cfg); if (lineup) { const st = await P.send(tv, pushCtx(), true); return json(res, { ok: st.ok, msg: st.msg }); } } return json(res, { ok: true }); }
       if (b.send) { const tv = cfg.tvs.find(t => t.id === b.send); if (!tv || !lineup) return json(res, { ok: false, msg: 'Nothing to send yet' }); const st = await P.send(tv, pushCtx(), true); return json(res, { ok: st.ok, msg: st.msg }); }
       return json(res, { ok: false }, 400);
     }
